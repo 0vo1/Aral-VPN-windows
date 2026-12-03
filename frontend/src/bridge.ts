@@ -71,7 +71,6 @@ const demoState: State = {
     autoConnect: false,
     lastNodeId: '',
     theme: 'dark',
-    widgetHidden: false,
   },
   subscriptions: [
     {
@@ -119,18 +118,12 @@ async function mock<T>(method: string, args: unknown[]): Promise<T> {
     case 'Disconnect':
       demoStatus.connected = false
       return undefined as T
-    case 'ToggleConnection':
-      return undefined as T
     case 'SaveSettings': {
       demoState.settings = { ...demoState.settings, ...(args[0] as Settings) }
       return undefined as T
     }
     case 'SetTheme': {
       demoState.settings.theme = args[0] === 'light' ? 'light' : 'dark'
-      return undefined as T
-    }
-    case 'SetMiniWidget': {
-      demoState.settings.widgetHidden = !args[0]
       return undefined as T
     }
     case 'AddLinks':

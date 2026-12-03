@@ -55,8 +55,7 @@ type Settings struct {
 	MixedPort    int    `json:"mixedPort"`
 	AutoConnect  bool   `json:"autoConnect"`
 	LastNodeID   string `json:"lastNodeId"`
-	Theme        string `json:"theme"`        // dark | light
-	WidgetHidden bool   `json:"widgetHidden"` // hide the floating desktop widget
+	Theme        string `json:"theme"` // dark | light
 }
 
 // State is everything that is persisted between runs.

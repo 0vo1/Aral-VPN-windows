@@ -30,7 +30,6 @@ export default function SettingsPage({
   const [draft, setDraft] = useState<Settings>(state.settings)
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState(false)
-  const [widgetBusy, setWidgetBusy] = useState(false)
 
   useEffect(() => {
     setDraft(state.settings)
@@ -54,20 +53,6 @@ export default function SettingsPage({
       onToast(String(err))
     } finally {
       setSaving(false)
-    }
-  }
-
-  const toggleWidget = async () => {
-    const nextVisible = draft.widgetHidden
-    setWidgetBusy(true)
-    patch({ widgetHidden: !nextVisible })
-    try {
-      await call('SetMiniWidget', nextVisible)
-      await onChanged()
-    } catch (err) {
-      onToast(String(err))
-    } finally {
-      setWidgetBusy(false)
     }
   }
 
@@ -176,23 +161,6 @@ export default function SettingsPage({
             data-on={draft.autoConnect}
             onClick={() => patch({ autoConnect: !draft.autoConnect })}
             aria-pressed={draft.autoConnect}
-          >
-            <span />
-          </button>
-        </div>
-
-        <div className="flex items-center justify-between gap-3">
-          <span className="min-w-0">
-            <span className="block text-[12.5px] text-cream/80">{t('widget')}</span>
-            <span className="mt-0.5 block text-[10.5px] leading-5 text-sand/45">{t('widgetHint')}</span>
-          </span>
-          <button
-            type="button"
-            className="switch shrink-0"
-            data-on={!draft.widgetHidden}
-            onClick={() => void toggleWidget()}
-            disabled={widgetBusy}
-            aria-pressed={!draft.widgetHidden}
           >
             <span />
           </button>

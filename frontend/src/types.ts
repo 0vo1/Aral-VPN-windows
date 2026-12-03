@@ -31,7 +31,6 @@ export type Settings = {
   autoConnect: boolean
   lastNodeId: string
   theme: Theme
-  widgetHidden: boolean
 }
 
 export type State = {

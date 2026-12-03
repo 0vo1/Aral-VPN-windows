@@ -16,7 +16,6 @@ A clean, warm-toned Windows VPN client built on the mihomo engine.
 - **کانفیگ‌ها:** هر ساب در کارت جداگانه با چهار دکمه — آپدیت ساب، پینگ ساب، حذف ساب و باز کردن لیست کانفیگ‌ها؛ کانفیگ‌هایی که پینگ نمی‌دهند با نشان قرمز «بدون پاسخ» مشخص می‌شوند
 - **ساب عمومی:** یک ساب آماده از [Aral-config-free](https://github.com/Aral-Dev/Aral-config-free) که به‌صورت خودکار گرفته و با یک دکمه آپدیت می‌شود
 - **افزودن:** دکمه + پایین بخش کانفیگ‌ها — ساب جدید یا کانفیگ تکی
-- **ویجت شناور دسکتاپ:** دایره‌ی کوچک همیشه‌رو که با کلیک وصل/قطع می‌کند، با درگ جابه‌جا می‌شود و با راست‌کلیک برنامه را باز می‌کند
 - **افزودن سرور با لینک:** چند لینک در یک خط یا چند خط
 - **دو حالت اتصال:** پروکسی سیستم (بدون نیاز به دسترسی مدیر) و تونل کامل TUN (نیازمند اجرا به‌عنوان Administrator)
 - **مسیرگذاری:** قاعده‌مند (شبکه محلی و پورت محلی مستقیم، بقیه از تونل)، سراسری یا مستقیم
@@ -29,7 +28,6 @@ A clean, warm-toned Windows VPN client built on the mihomo engine.
 
 ```
 main.go                       پنجره Wails، تم شیشه‌ای و شفافیت
-widget_windows.go             ویجت گرد شناور دسکتاپ (Win32 خالص، بدون وابستگی)
 app.go                        بایندینگ‌های frontend: اتصال، اشتراک، تنظیمات، پینگ
 internal/model                مدل داده مشترک
 internal/link                 پارس لینک‌های vless/vmess/trojan/ss/hysteria2/anytls/socks/wireguard/tuic
@@ -75,7 +73,23 @@ go build -o build/bin/AralVPN.exe .
 ساخت نسخه ویندوز از لینوکس یا مک (بدون تولید بایندینگ‌های JS، چون این پروژه از `window.go` مستقیم استفاده می‌کند):
 
 ```bash
-wails build -platform windows/amd64 -skipbindings -o AralVPN.exe
+wails build -platform windows/amd64 -skipbindings -trimpath -o AralVPN.exe
+```
+
+## آنتی‌ویروس و ویندوز دیفندر
+
+فایل اجرایی امضای دیجیتال (code signing) ندارد؛ چون بیلد بدون گواهی تجاری ساخته می‌شود، ویندوز دیفندر ممکن است آن را به‌اشتباه به‌عنوان تهدید نشان دهد و حذف کند. خود برنامه هیچ رفتار مخفیانه‌ای ندارد: فقط پروکسی سیستم را عوض می‌کند، فایل تنظیمات را در `%APPDATA%\Aral VPN` می‌نویسد و `mihomo.exe` را اجرا می‌کند.
+
+اگر دیفندر فایل را حذف کرد:
+
+1. Windows Security ← Virus & threat protection ← Protection history ← روی مورد پیدا‌شده ← **Restore**
+2. Virus & threat protection ← Manage settings ← Exclusions ← **Add an exclusion** ← Folder ← پوشه‌ای که `AralVPN.exe` در آن است
+3. به [Microsoft](https://www.microsoft.com/en-us/wdsi/filesubmission) گزارش false positive بدهید تا در تعریف‌های بعدی اصلاح شود
+
+برای بررسی سالم بودن فایل، هش SHA-256 آن را با مقدار منتشرشده مقایسه کنید:
+
+```powershell
+Get-FileHash .\AralVPN.exe -Algorithm SHA256
 ```
 
 خروجی یک فایل مستقل `AralVPN.exe` است؛ نیازی به نصب‌کننده ندارد. برای کار بدون اینترنت،

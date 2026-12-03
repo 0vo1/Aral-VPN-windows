@@ -79,7 +79,6 @@ func (a *App) startup(ctx context.Context) {
 	a.fetcher = sub.New()
 
 	a.ensurePublicSubscription()
-	a.startWidget()
 
 	go a.statusLoop()
 
@@ -96,7 +95,6 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
-	stopWidget()
 	if a.engine != nil {
 		a.engine.Stop()
 	}
@@ -120,7 +118,6 @@ func (a *App) emitStatus() {
 	}
 	status := a.refreshStatus()
 	runtime.EventsEmit(a.ctx, "status", status)
-	widgetSetState(status.Connected, status.NodeName, status.CoreReady)
 }
 
 // GetState returns the persisted settings, subscriptions and manual servers.
@@ -519,26 +516,6 @@ func (a *App) PingSubscription(id string) map[string]int {
 	return results
 }
 
-// ToggleConnection is the floating widget's quick switch.
-func (a *App) ToggleConnection() error {
-	if a.engine.Running() {
-		return a.Disconnect()
-	}
-	st := a.store.Snapshot()
-	target := st.Settings.LastNodeID
-	if target == "" && st.ActiveNodeID != "" {
-		target = st.ActiveNodeID
-	}
-	if target == "" {
-		nodes := allNodes(st)
-		if len(nodes) == 0 {
-			return errors.New("no configs yet — add one in Aral VPN")
-		}
-		target = nodes[0].ID
-	}
-	return a.Connect(target)
-}
-
 // SetTheme stores the interface theme without restarting the tunnel.
 func (a *App) SetTheme(theme string) error {
 	if err := a.store.Update(func(s *model.State) error {
@@ -552,21 +529,6 @@ func (a *App) SetTheme(theme string) error {
 		return err
 	}
 	a.emitStatus()
-	return nil
-}
-
-// SetMiniWidget shows or hides the floating desktop widget.
-func (a *App) SetMiniWidget(visible bool) error {
-	if err := a.store.Update(func(s *model.State) error {
-		s.Settings.WidgetHidden = !visible
-		return nil
-	}); err != nil {
-		return err
-	}
-	if visible {
-		return startWidget(a)
-	}
-	stopWidget()
 	return nil
 }
 
