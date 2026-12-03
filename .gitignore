@@ -1,0 +1,17 @@
+# build output
+build/bin/
+frontend/dist/
+frontend/node_modules/
+
+# go
+*.exe
+*.test
+
+# local runtime state
+state.json
+config.yaml
+logs/
+core/
+
+# wails cache marker
+frontend/package.json.md5
