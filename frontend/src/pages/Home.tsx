@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { Page } from '../components/BottomNav'
-import { AlertIcon, BoltIcon, DownloadIcon, PowerIcon, UploadIcon } from '../components/Icons'
+import { AlertIcon, BoltIcon, ChevronIcon, DownloadIcon, PowerIcon, UploadIcon } from '../components/Icons'
 import type { Translate } from '../i18n'
 import { protocolLabels } from '../i18n'
 import { formatBytes, formatDuration, formatSpeed } from '../lib/format'
@@ -50,13 +50,13 @@ export default function Home({
   }, [status.connected, onConnect, onDisconnect])
 
   return (
-    <div className="mx-auto flex w-full flex-col gap-3.5 pt-1">
-      <div className="flex items-center justify-between px-1">
-        <div>
-          <h1 className="text-[19px] font-semibold tracking-tight text-cream">{t('appName')}</h1>
-          <p className="mt-0.5 text-[11px] text-sand/55">{t('appTagline')}</p>
+    <div className="mx-auto flex min-h-full w-full flex-col gap-3 pt-1">
+      <div className="flex items-center justify-between gap-2 px-1">
+        <div className="min-w-0">
+          <h1 className="truncate text-[19px] font-semibold tracking-tight text-cream">{t('appName')}</h1>
+          <p className="mt-0.5 truncate text-[11px] text-sand/55">{t('appTagline')}</p>
         </div>
-        <span className="chip gap-1.5" data-state={status.connected ? 'on' : 'off'}>
+        <span className="chip shrink-0 gap-1.5" data-state={status.connected ? 'on' : 'off'}>
           <span className={status.connected ? 'pulse-dot' : 'h-1.5 w-1.5 rounded-full bg-sand/40'} aria-hidden />
           {status.connected ? t('statusConnected') : t('statusDisconnected')}
         </span>
@@ -97,7 +97,7 @@ export default function Home({
           <span className="dial-ring" aria-hidden />
           <span className="dial-inner">
             <span className="dial-icon">
-              <PowerIcon size={38} strokeWidth={1.4} />
+              <PowerIcon size={34} strokeWidth={1.4} />
             </span>
             <span className="dial-label">{label}</span>
             <span className="dial-sub">
@@ -115,39 +115,43 @@ export default function Home({
           <BoltIcon size={16} />
         </span>
         <span className="min-w-0 flex-1 text-start">
-          <span className="block text-[10px] tracking-[0.14em] text-sand/45 uppercase">{t('currentConfig')}</span>
+          <span className="block text-[9.5px] tracking-[0.12em] text-sand/45 uppercase">{t('currentConfig')}</span>
           <span className="mt-0.5 block truncate text-[12.5px] text-cream/90">
             {status.connected ? status.nodeName : selected ? selected.name : t('noServer')}
           </span>
           {(status.connected || selected) && (
-            <span dir="ltr" className="mt-0.5 block truncate text-[10.5px] text-sand/40">
+            <span className="host-text mt-0.5 block truncate text-[10px] text-sand/40">
               {status.connected
                 ? `${status.server}:${status.port}`
                 : `${protocolLabels[selected?.protocol ?? ''] ?? selected?.protocol} · ${selected?.server}:${selected?.port}`}
             </span>
           )}
         </span>
-        <span className="chip shrink-0">{t('changeConfig')}</span>
+        <ChevronIcon size={17} className="row-chevron" />
       </button>
 
-      <div className="grid grid-cols-2 gap-3">
-        <StatCard icon={<DownloadIcon size={15} />} label={t('download')} speed={formatSpeed(status.downSpeed)} total={`${t('total')} ${formatBytes(status.down)}`} />
-        <StatCard icon={<UploadIcon size={15} />} label={t('upload')} speed={formatSpeed(status.upSpeed)} total={`${t('total')} ${formatBytes(status.up)}`} />
-      </div>
-    </div>
-  )
-}
-
-function StatCard({ icon, label, speed, total }: { icon: ReactNode; label: string; speed: string; total: string }) {
-  return (
-    <div className="glass flex items-center gap-3 px-3.5 py-3">
-      <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-sand/15 bg-sand/8 text-sand/85">
-        {icon}
-      </div>
-      <div className="min-w-0">
-        <p className="text-[10px] tracking-[0.1em] text-sand/45 uppercase">{label}</p>
-        <p className="mt-0.5 truncate text-[13px] font-medium text-cream tabular-nums">{speed}</p>
-        <p className="truncate text-[10px] text-sand/35">{total}</p>
+      <div className="glass stats">
+        <div className="stat">
+          <span className="stat-label">
+            <DownloadIcon size={12} />
+            {t('download')}
+          </span>
+          <span className="stat-value">{formatSpeed(status.downSpeed)}</span>
+          <span className="stat-total">
+            {t('total')} {formatBytes(status.down)}
+          </span>
+        </div>
+        <span className="stat-divider" aria-hidden />
+        <div className="stat">
+          <span className="stat-label">
+            <UploadIcon size={12} />
+            {t('upload')}
+          </span>
+          <span className="stat-value">{formatSpeed(status.upSpeed)}</span>
+          <span className="stat-total">
+            {t('total')} {formatBytes(status.up)}
+          </span>
+        </div>
       </div>
     </div>
   )

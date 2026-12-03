@@ -31,7 +31,7 @@ export default function Logs({ t }: { t: Translate }) {
   }, [logs])
 
   return (
-    <div className="mx-auto flex w-full flex-col gap-3 pt-1">
+    <div className="mx-auto flex min-h-full w-full flex-col gap-3 pt-1">
       <div className="flex items-end justify-between px-1">
         <div>
           <h1 className="text-[19px] font-semibold tracking-tight text-cream">{t('logsTitle')}</h1>

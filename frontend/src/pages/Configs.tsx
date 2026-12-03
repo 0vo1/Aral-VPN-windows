@@ -177,7 +177,7 @@ export default function Configs({ t, state, status, onConnect, onDisconnect, onC
                     {node.name}
                     {active && <CheckIcon size={12} className="text-sand" />}
                   </span>
-                  <span dir="ltr" className="cfg-node-host">
+                  <span className="cfg-node-host host-text">
                     {node.server}:{node.port}
                   </span>
                 </span>
