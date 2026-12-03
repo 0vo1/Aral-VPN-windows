@@ -1,4 +1,5 @@
 export type Language = 'fa' | 'en'
+export type Theme = 'dark' | 'light'
 export type ProxyMode = 'system' | 'tun'
 export type RoutingMode = 'rule' | 'global' | 'direct'
 
@@ -19,6 +20,7 @@ export type Subscription = {
   updatedAt: string
   nodes: Node[]
   error?: string
+  public?: boolean
 }
 
 export type Settings = {
@@ -28,6 +30,8 @@ export type Settings = {
   mixedPort: number
   autoConnect: boolean
   lastNodeId: string
+  theme: Theme
+  widgetHidden: boolean
 }
 
 export type State = {

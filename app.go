@@ -24,7 +24,14 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const appVersion = "1.0.0"
+const appVersion = "1.1.0"
+
+// The built-in free subscription that ships with the app.
+const (
+	publicSubID   = "aral-free"
+	publicSubName = "Aral Free"
+	publicSubURL  = "https://raw.githubusercontent.com/Aral-Dev/Aral-config-free/main/Free%20Config"
+)
 
 // App is the Wails-bound backend.
 type App struct {
@@ -71,6 +78,9 @@ func (a *App) startup(ctx context.Context) {
 	a.engine = engine.New(filepath.Join(a.dir, "engine"))
 	a.fetcher = sub.New()
 
+	a.ensurePublicSubscription()
+	a.startWidget()
+
 	go a.statusLoop()
 
 	snapshot := a.store.Snapshot()
@@ -86,6 +96,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	stopWidget()
 	if a.engine != nil {
 		a.engine.Stop()
 	}
@@ -107,7 +118,9 @@ func (a *App) emitStatus() {
 	if a.ctx == nil {
 		return
 	}
-	runtime.EventsEmit(a.ctx, "status", a.refreshStatus())
+	status := a.refreshStatus()
+	runtime.EventsEmit(a.ctx, "status", status)
+	widgetSetState(status.Connected, status.NodeName, status.CoreReady)
 }
 
 // GetState returns the persisted settings, subscriptions and manual servers.
@@ -343,8 +356,9 @@ func (a *App) RemoveSubscription(id string) error {
 	return nil
 }
 
-// RefreshSubscription downloads a subscription again.
-func (a *App) RefreshSubscription(id string) error {
+// RefreshSubscription downloads a subscription again and returns the number of
+// configs it now holds.
+func (a *App) RefreshSubscription(id string) (int, error) {
 	st := a.store.Snapshot()
 	var target *model.Subscription
 	for i := range st.Subscriptions {
@@ -354,7 +368,7 @@ func (a *App) RefreshSubscription(id string) error {
 		}
 	}
 	if target == nil {
-		return errors.New("subscription not found")
+		return 0, errors.New("subscription not found")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
@@ -368,7 +382,7 @@ func (a *App) RefreshSubscription(id string) error {
 			}
 			return nil
 		})
-		return fmt.Errorf("could not download the subscription: %w", err)
+		return 0, fmt.Errorf("could not download the subscription: %w", err)
 	}
 	nodes, err := sub.Parse(content)
 	if err != nil {
@@ -380,12 +394,12 @@ func (a *App) RefreshSubscription(id string) error {
 			}
 			return nil
 		})
-		return err
+		return 0, err
 	}
 	for i := range nodes {
 		nodes[i].SubscriptionID = id
 	}
-	return a.store.Update(func(s *model.State) error {
+	err = a.store.Update(func(s *model.State) error {
 		for i := range s.Subscriptions {
 			if s.Subscriptions[i].ID == id {
 				s.Subscriptions[i].Nodes = nodes
@@ -395,6 +409,10 @@ func (a *App) RefreshSubscription(id string) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return 0, err
+	}
+	return len(nodes), nil
 }
 
 // AddLinks imports one or more share links entered by hand.
@@ -485,38 +503,71 @@ func (a *App) PingNode(id string) (int, error) {
 // PingAll measures latency for every known server.
 func (a *App) PingAll() map[string]int {
 	st := a.store.Snapshot()
-	nodes := allNodes(st)
-	results := make(map[string]int, len(nodes))
-	var mu sync.Mutex
-	sem := make(chan struct{}, 8)
-	var wg sync.WaitGroup
+	return a.pingNodes(allNodes(st))
+}
 
-	a.mu.Lock()
-	active := a.active
-	a.mu.Unlock()
-	running := a.engine.Running()
-
-	for _, node := range nodes {
-		wg.Add(1)
-		go func(node model.Node) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			delay := 0
-			if running && active != nil && active.ID == node.ID {
-				if d, err := a.engine.Delay("ARAL"); err == nil {
-					delay = d
-				}
-			} else if d, err := tcpPing(node.Server, node.Port); err == nil {
-				delay = d
-			}
-			mu.Lock()
-			results[node.ID] = delay
-			mu.Unlock()
-		}(node)
+// PingSubscription measures latency for every config inside a subscription.
+func (a *App) PingSubscription(id string) map[string]int {
+	st := a.store.Snapshot()
+	results := map[string]int{}
+	for _, sub := range st.Subscriptions {
+		if sub.ID != id {
+			continue
+		}
+		results = a.pingNodes(sub.Nodes)
 	}
-	wg.Wait()
 	return results
+}
+
+// ToggleConnection is the floating widget's quick switch.
+func (a *App) ToggleConnection() error {
+	if a.engine.Running() {
+		return a.Disconnect()
+	}
+	st := a.store.Snapshot()
+	target := st.Settings.LastNodeID
+	if target == "" && st.ActiveNodeID != "" {
+		target = st.ActiveNodeID
+	}
+	if target == "" {
+		nodes := allNodes(st)
+		if len(nodes) == 0 {
+			return errors.New("no configs yet — add one in Aral VPN")
+		}
+		target = nodes[0].ID
+	}
+	return a.Connect(target)
+}
+
+// SetTheme stores the interface theme without restarting the tunnel.
+func (a *App) SetTheme(theme string) error {
+	if err := a.store.Update(func(s *model.State) error {
+		if theme == "light" {
+			s.Settings.Theme = "light"
+		} else {
+			s.Settings.Theme = "dark"
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	a.emitStatus()
+	return nil
+}
+
+// SetMiniWidget shows or hides the floating desktop widget.
+func (a *App) SetMiniWidget(visible bool) error {
+	if err := a.store.Update(func(s *model.State) error {
+		s.Settings.WidgetHidden = !visible
+		return nil
+	}); err != nil {
+		return err
+	}
+	if visible {
+		return startWidget(a)
+	}
+	stopWidget()
+	return nil
 }
 
 // SaveSettings persists the settings, restarting the tunnel if needed.
@@ -644,6 +695,80 @@ func allNodes(st model.State) []model.Node {
 		out = append(out, sub.Nodes...)
 	}
 	return out
+}
+
+// ensurePublicSubscription makes sure the built-in free subscription exists,
+// then refreshes it in the background when it has no configs yet.
+func (a *App) ensurePublicSubscription() {
+	if a.store == nil {
+		return
+	}
+	_ = a.store.Update(func(s *model.State) error {
+		for i := range s.Subscriptions {
+			if s.Subscriptions[i].ID == publicSubID {
+				s.Subscriptions[i].Public = true
+				s.Subscriptions[i].URL = publicSubURL
+				return nil
+			}
+		}
+		s.Subscriptions = append(s.Subscriptions, model.Subscription{
+			ID:     publicSubID,
+			Name:   publicSubName,
+			URL:    publicSubURL,
+			Public: true,
+			Nodes:  []model.Node{},
+		})
+		return nil
+	})
+
+	st := a.store.Snapshot()
+	for _, sub := range st.Subscriptions {
+		if sub.ID == publicSubID && len(sub.Nodes) == 0 {
+			go func() {
+				time.Sleep(700 * time.Millisecond)
+				if _, err := a.RefreshSubscription(publicSubID); err != nil {
+					runtime.LogErrorf(a.ctx, "public subscription failed: %v", err)
+				}
+				a.emitStatus()
+			}()
+		}
+	}
+}
+
+// pingNodes probes a set of nodes concurrently, returning id -> delay in ms
+// where 0 means the node did not answer.
+func (a *App) pingNodes(nodes []model.Node) map[string]int {
+	results := make(map[string]int, len(nodes))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+
+	a.mu.Lock()
+	active := a.active
+	a.mu.Unlock()
+	running := a.engine.Running()
+
+	for _, node := range nodes {
+		wg.Add(1)
+		go func(node model.Node) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			delay := 0
+			if running && active != nil && active.ID == node.ID {
+				if d, err := a.engine.Delay("ARAL"); err == nil {
+					delay = d
+				}
+			} else if d, err := tcpPing(node.Server, node.Port); err == nil {
+				delay = d
+			}
+			mu.Lock()
+			results[node.ID] = delay
+			mu.Unlock()
+		}(node)
+	}
+	wg.Wait()
+	return results
 }
 
 func tcpPing(host string, port int) (int, error) {

@@ -1,27 +1,34 @@
 import { windowAction } from '../bridge'
-import { AralMark, CloseIcon, MinusIcon, SquareIcon } from './Icons'
+import type { Theme } from '../types'
+import { AralMark, CloseIcon, MinusIcon, MoonIcon, SunIcon } from './Icons'
 
-export function TitleBar() {
+type Props = {
+  theme: Theme
+  onToggleTheme: () => void
+  appName: string
+}
+
+export function TitleBar({ theme, onToggleTheme, appName }: Props) {
   return (
-    <header dir="ltr" className="drag flex h-11 shrink-0 items-center gap-3 px-4">
-      <div className="flex items-center gap-2.5">
-        <AralMark size={22} />
-        <span className="text-[12.5px] font-medium tracking-[0.08em] text-cream/75">ARAL VPN</span>
-      </div>
-      <div className="h-3.5 w-px bg-sand/15" />
-      <span className="text-[11px] tracking-[0.14em] text-sand/45 uppercase">windows</span>
+    <header dir="ltr" className="drag flex h-12 shrink-0 items-center gap-2.5 px-4">
+      <AralMark size={22} />
+      <span className="text-[12px] font-semibold tracking-[0.14em] text-cream/70 uppercase">{appName}</span>
       <div className="flex-1" />
-      <div className="flex items-center gap-0.5">
-        <button type="button" className="win-btn" onClick={() => windowAction('min')} aria-label="Minimise">
-          <MinusIcon size={14} strokeWidth={1.8} />
-        </button>
-        <button type="button" className="win-btn" onClick={() => windowAction('max')} aria-label="Maximise">
-          <SquareIcon size={12} strokeWidth={1.8} />
-        </button>
-        <button type="button" className="win-btn close" onClick={() => windowAction('close')} aria-label="Close">
-          <CloseIcon size={14} strokeWidth={1.8} />
-        </button>
-      </div>
+      <button
+        type="button"
+        className="win-btn"
+        onClick={onToggleTheme}
+        aria-label={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+        title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+      >
+        {theme === 'dark' ? <SunIcon size={15} strokeWidth={1.7} /> : <MoonIcon size={15} strokeWidth={1.7} />}
+      </button>
+      <button type="button" className="win-btn" onClick={() => windowAction('min')} aria-label="Minimise">
+        <MinusIcon size={14} strokeWidth={1.8} />
+      </button>
+      <button type="button" className="win-btn close" onClick={() => windowAction('close')} aria-label="Close">
+        <CloseIcon size={14} strokeWidth={1.8} />
+      </button>
     </header>
   )
 }

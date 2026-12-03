@@ -3,7 +3,7 @@
 کلاینت VPN سبک و مرتب برای ویندوز، با تم قهوه‌ای گرم، پوسته شیشه‌ای و پشتیبانی از پروتکل‌های اصلی.
 A clean, warm-toned Windows VPN client built on the mihomo engine.
 
-- **رابط کاربری:** React + TypeScript، شیشه‌ای (acrylic/Mica در ویندوز ۱۱)، RTL کامل، فارسی و انگلیسی
+- **رابط کاربری:** React + TypeScript، شیشه‌ای (acrylic/Mica در ویندوز ۱۱)، پنجره عمودی شبیه گوشی، منوی چهارتایی پایین، تم تیره و روشن، RTL کامل، فارسی و انگلیسی
 - **پوسته:** Wails v2 (Go) و WebView2
 - **هسته:** [mihomo](https://github.com/MetaCubeX/mihomo) (Clash.Meta) — همان خانواده‌ای که v2rayN و WhiteVPN استفاده می‌کنند
 - **الهام:** [WhiteVPN-Desktop](https://github.com/WhiteDNS/WhiteVPN-Desktop) و [v2rayN](https://github.com/2dust/v2rayN)
@@ -13,11 +13,14 @@ A clean, warm-toned Windows VPN client built on the mihomo engine.
 - اتصال با یک کلیک، نمایش سرعت و حجم دانلود/آپلود و مدت اتصال
 - **پروتکل‌ها:** VLESS (شامل REALITY و XTLS-Vision)، VMess، Trojan، Shadowsocks (با پلاگین‌های v2ray-plugin / obfs / shadow-tls)، Hysteria2، Hysteria، AnyTLS، SOCKS5، WireGuard و TUIC
 - **انتقال‌ها:** TCP، WebSocket، gRPC، HTTP/2 و HTTPUpgrade
-- **اشتراک‌ها:** لینک خام، لیست Base64 و فایل Clash/mihomo YAML؛ افزودن، حذف و به‌روزرسانی
+- **کانفیگ‌ها:** هر ساب در کارت جداگانه با چهار دکمه — آپدیت ساب، پینگ ساب، حذف ساب و باز کردن لیست کانفیگ‌ها؛ کانفیگ‌هایی که پینگ نمی‌دهند با نشان قرمز «بدون پاسخ» مشخص می‌شوند
+- **ساب عمومی:** یک ساب آماده از [Aral-config-free](https://github.com/Aral-Dev/Aral-config-free) که به‌صورت خودکار گرفته و با یک دکمه آپدیت می‌شود
+- **افزودن:** دکمه + پایین بخش کانفیگ‌ها — ساب جدید یا کانفیگ تکی
+- **ویجت شناور دسکتاپ:** دایره‌ی کوچک همیشه‌رو که با کلیک وصل/قطع می‌کند، با درگ جابه‌جا می‌شود و با راست‌کلیک برنامه را باز می‌کند
 - **افزودن سرور با لینک:** چند لینک در یک خط یا چند خط
 - **دو حالت اتصال:** پروکسی سیستم (بدون نیاز به دسترسی مدیر) و تونل کامل TUN (نیازمند اجرا به‌عنوان Administrator)
 - **مسیرگذاری:** قاعده‌مند (شبکه محلی و پورت محلی مستقیم، بقیه از تونل)، سراسری یا مستقیم
-- **تست پینگ:** تک‌تک و همه‌با‌هم؛ پینگ سرور متصل از داخل تونل اندازه‌گیری می‌شود
+- **تست پینگ:** تک‌تک، همه‌با‌هم و برای هر ساب؛ پینگ سرور متصل از داخل تونل اندازه‌گیری می‌شود
 - **دانلود خودکار هسته:** اگر `mihomo.exe` موجود نباشد، برنامه آخرین نسخه ویندوز را از GitHub دریافت می‌کند
 - بازگردانی خودکار تنظیمات پروکسی سیستم پس از قطع اتصال
 - تشخیص قطع شدن هسته و پاک‌سازی وضعیت
@@ -26,6 +29,7 @@ A clean, warm-toned Windows VPN client built on the mihomo engine.
 
 ```
 main.go                       پنجره Wails، تم شیشه‌ای و شفافیت
+widget_windows.go             ویجت گرد شناور دسکتاپ (Win32 خالص، بدون وابستگی)
 app.go                        بایندینگ‌های frontend: اتصال، اشتراک، تنظیمات، پینگ
 internal/model                مدل داده مشترک
 internal/link                 پارس لینک‌های vless/vmess/trojan/ss/hysteria2/anytls/socks/wireguard/tuic

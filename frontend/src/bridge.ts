@@ -55,6 +55,13 @@ const demoNodes: Node[] = [
   { id: 'demo-4', name: 'Dubai · Direct', protocol: 'vmess', server: 'dxb.example.net', port: 2087 },
 ]
 
+const demoFreeNodes: Node[] = [
+  { id: 'free-1', name: 'Aral · 🇩🇪 آلمان', protocol: 'vless', server: 'de1.aral.example', port: 443 },
+  { id: 'free-2', name: 'Aral · 🇳🇱 هلند', protocol: 'vless', server: 'nl1.aral.example', port: 443 },
+  { id: 'free-3', name: 'Aral · 🇫🇷 فرانسه', protocol: 'vless', server: 'fr1.aral.example', port: 443 },
+  { id: 'free-4', name: 'Aral · 🇹🇷 ترکیه', protocol: 'vless', server: 'tr1.aral.example', port: 443 },
+]
+
 const demoState: State = {
   settings: {
     language: 'fa',
@@ -63,8 +70,18 @@ const demoState: State = {
     mixedPort: 2080,
     autoConnect: false,
     lastNodeId: '',
+    theme: 'dark',
+    widgetHidden: false,
   },
   subscriptions: [
+    {
+      id: 'aral-free',
+      name: 'Aral Free',
+      url: 'https://raw.githubusercontent.com/Aral-Dev/Aral-config-free/main/Free%20Config',
+      updatedAt: new Date().toISOString(),
+      nodes: demoFreeNodes,
+      public: true,
+    },
     {
       id: 'demo-sub',
       name: 'Aral Demo',
@@ -86,9 +103,10 @@ async function mock<T>(method: string, args: unknown[]): Promise<T> {
     case 'GetStatus':
       return { ...demoStatus } as T
     case 'AppVersion':
-      return '1.0.0' as T
+      return '1.1.0' as T
     case 'Connect': {
-      const node = demoNodes.find((n) => n.id === args[0])
+      const all = [...demoState.manualNodes, ...demoState.subscriptions.flatMap((s) => s.nodes)]
+      const node = all.find((n) => n.id === args[0])
       demoStatus.connected = Boolean(node)
       demoStatus.nodeId = node?.id ?? ''
       demoStatus.nodeName = node?.name ?? ''
@@ -101,25 +119,38 @@ async function mock<T>(method: string, args: unknown[]): Promise<T> {
     case 'Disconnect':
       demoStatus.connected = false
       return undefined as T
+    case 'ToggleConnection':
+      return undefined as T
     case 'SaveSettings': {
       demoState.settings = { ...demoState.settings, ...(args[0] as Settings) }
       return undefined as T
     }
+    case 'SetTheme': {
+      demoState.settings.theme = args[0] === 'light' ? 'light' : 'dark'
+      return undefined as T
+    }
+    case 'SetMiniWidget': {
+      demoState.settings.widgetHidden = !args[0]
+      return undefined as T
+    }
     case 'AddLinks':
-      return 0 as T
-    case 'AddSubscription':
+      return 1 as T
+    case 'AddSubscription': {
       demoState.subscriptions = [
         ...demoState.subscriptions,
         { id: `demo-${Date.now()}`, name: String(args[0] || 'Demo'), url: String(args[1]), updatedAt: new Date().toISOString(), nodes: demoNodes },
       ]
       return undefined as T
+    }
     case 'RemoveSubscription':
       demoState.subscriptions = demoState.subscriptions.filter((s) => s.id !== args[0])
       return undefined as T
     case 'RefreshSubscription':
-      return undefined as T
+      return 4 as T
     case 'PingAll':
-      return { 'demo-1': 42, 'demo-2': 88, 'demo-3': 61, 'demo-4': 120 } as T
+      return { 'demo-1': 42, 'demo-2': 88, 'demo-3': 61, 'demo-4': 0, 'free-1': 71, 'free-2': 0, 'free-3': 133, 'free-4': 96 } as T
+    case 'PingSubscription':
+      return { 'free-1': 71, 'free-2': 0, 'free-3': 133, 'free-4': 96 } as T
     case 'PingNode':
       return 60 as T
     case 'InstallCore':

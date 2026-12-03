@@ -43,16 +43,20 @@ type Subscription struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 	Nodes     []Node    `json:"nodes"`
 	Error     string    `json:"error,omitempty"`
+	// Public marks the built-in free subscription that ships with the app.
+	Public bool `json:"public,omitempty"`
 }
 
 // Settings are the user-tunable options.
 type Settings struct {
-	Language    string `json:"language"`    // fa | en
-	ProxyMode   string `json:"proxyMode"`   // system | tun
-	RoutingMode string `json:"routingMode"` // rule | global | direct
-	MixedPort   int    `json:"mixedPort"`
-	AutoConnect bool   `json:"autoConnect"`
-	LastNodeID  string `json:"lastNodeId"`
+	Language     string `json:"language"`    // fa | en
+	ProxyMode    string `json:"proxyMode"`   // system | tun
+	RoutingMode  string `json:"routingMode"` // rule | global | direct
+	MixedPort    int    `json:"mixedPort"`
+	AutoConnect  bool   `json:"autoConnect"`
+	LastNodeID   string `json:"lastNodeId"`
+	Theme        string `json:"theme"`        // dark | light
+	WidgetHidden bool   `json:"widgetHidden"` // hide the floating desktop widget
 }
 
 // State is everything that is persisted between runs.

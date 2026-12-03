@@ -39,6 +39,7 @@ func defaultState() model.State {
 			RoutingMode: model.RoutingRule,
 			MixedPort:   2080,
 			AutoConnect: false,
+			Theme:       "dark",
 		},
 		Subscriptions: []model.Subscription{},
 		ManualNodes:   []model.Node{},
@@ -59,6 +60,9 @@ func normalize(st *model.State) {
 	}
 	if st.Settings.MixedPort <= 0 || st.Settings.MixedPort > 65535 {
 		st.Settings.MixedPort = 2080
+	}
+	if st.Settings.Theme != "light" {
+		st.Settings.Theme = "dark"
 	}
 	if st.Subscriptions == nil {
 		st.Subscriptions = []model.Subscription{}
