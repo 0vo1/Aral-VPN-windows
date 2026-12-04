@@ -133,6 +133,19 @@ func notifyInternetSettings() {
 	_, _, _ = procInternetSetOption.Call(0, uintptr(internetOptionRefresh), 0, 0)
 }
 
+// SystemProxyStatus reports whether Windows currently uses a proxy and which
+// one. It never changes anything.
+func SystemProxyStatus() (bool, string) {
+	key, err := registry.OpenKey(registry.CURRENT_USER, internetSettings, registry.QUERY_VALUE)
+	if err != nil {
+		return false, ""
+	}
+	defer key.Close()
+	enable, _, _ := key.GetIntegerValue("ProxyEnable")
+	server, _, _ := key.GetStringValue("ProxyServer")
+	return enable == 1, server
+}
+
 // OpenPath reveals a folder in Explorer.
 func OpenPath(path string) error {
 	return syscallShellOpen(path)

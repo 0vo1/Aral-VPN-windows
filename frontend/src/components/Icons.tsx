@@ -249,6 +249,51 @@ export function GaugeIcon(props: IconProps) {
   )
 }
 
+export function StarIcon({ filled, ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <svg {...frame(props)} fill={filled ? 'currentColor' : 'none'}>
+      <path d="m12 4.2 2.5 5.1 5.6.8-4 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4-4 5.6-.8 2.5-5.1Z" />
+    </svg>
+  )
+}
+
+export function ChartIcon(props: IconProps) {
+  return (
+    <svg {...frame(props)}>
+      <path d="M4.2 19.2h15.6" />
+      <path d="M7.2 19.2v-6.4M12 19.2V7.6M16.8 19.2v-4.2" />
+    </svg>
+  )
+}
+
+export function LockIcon(props: IconProps) {
+  return (
+    <svg {...frame(props)}>
+      <rect x="4.6" y="10.4" width="14.8" height="9.4" rx="2.4" />
+      <path d="M8.4 10.4V8a3.6 3.6 0 0 1 7.2 0v2.4" />
+      <path d="M12 14.2v2" />
+    </svg>
+  )
+}
+
+export function CopyIcon(props: IconProps) {
+  return (
+    <svg {...frame(props)}>
+      <rect x="8.4" y="8.4" width="11.2" height="11.2" rx="2.2" />
+      <path d="M15.6 8.4V6.6a2.2 2.2 0 0 0-2.2-2.2H6.6a2.2 2.2 0 0 0-2.2 2.2v6.8a2.2 2.2 0 0 0 2.2 2.2h1.8" />
+    </svg>
+  )
+}
+
+export function DownloadFolderIcon(props: IconProps) {
+  return (
+    <svg {...frame(props)}>
+      <path d="M3.6 7.4A2.4 2.4 0 0 1 6 5h3.4l2 2.2H18a2.4 2.4 0 0 1 2.4 2.4v6.6A2.4 2.4 0 0 1 18 18.6H6a2.4 2.4 0 0 1-2.4-2.4V7.4Z" />
+      <path d="M12 11.4v4.6M9.8 13.8 12 16l2.2-2.2" />
+    </svg>
+  )
+}
+
 export function GlobeIcon(props: IconProps) {
   return (
     <svg {...frame(props)}>

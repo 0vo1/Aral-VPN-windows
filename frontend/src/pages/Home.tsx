@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Page } from '../components/BottomNav'
-import { AlertIcon, BoltIcon, ChevronIcon, DownloadIcon, PowerIcon, UploadIcon } from '../components/Icons'
+import { AlertIcon, BoltIcon, ChevronIcon, DownloadIcon, LockIcon, PowerIcon, UploadIcon } from '../components/Icons'
+import { TrafficChart } from '../components/TrafficChart'
 import type { Translate } from '../i18n'
 import { protocolLabels } from '../i18n'
 import { formatBytes, formatDuration, formatSpeed } from '../lib/format'
@@ -33,6 +34,15 @@ export default function Home({
 }: Props) {
   const [burst, setBurst] = useState(0)
   const [selected, setSelected] = useState<Node | null>(null)
+  const [samples, setSamples] = useState<{ down: number; up: number }[]>([])
+
+  useEffect(() => {
+    if (!status.connected) {
+      setSamples([])
+      return
+    }
+    setSamples((current) => [...current.slice(-39), { down: status.downSpeed, up: status.upSpeed }])
+  }, [status])
 
   useEffect(() => {
     const id = status.connected ? status.nodeId : state.settings.lastNodeId
@@ -56,10 +66,18 @@ export default function Home({
           <h1 className="truncate text-[19px] font-semibold tracking-tight text-cream">{t('appName')}</h1>
           <p className="mt-0.5 truncate text-[11px] text-sand/55">{t('appTagline')}</p>
         </div>
-        <span className="chip shrink-0 gap-1.5" data-state={status.connected ? 'on' : 'off'}>
-          <span className={status.connected ? 'pulse-dot' : 'h-1.5 w-1.5 rounded-full bg-sand/40'} aria-hidden />
-          {status.connected ? t('statusConnected') : t('statusDisconnected')}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {status.killSwitch && (
+            <span className="chip gap-1" data-state={status.killSwitchArmed ? 'on' : 'off'} title={t('killSwitch')}>
+              <LockIcon size={11} />
+              {t('killSwitch')}
+            </span>
+          )}
+          <span className="chip gap-1.5" data-state={status.connected ? 'on' : 'off'}>
+            <span className={status.connected ? 'pulse-dot' : 'h-1.5 w-1.5 rounded-full bg-sand/40'} aria-hidden />
+            {status.connected ? t('statusConnected') : t('statusDisconnected')}
+          </span>
+        </div>
       </div>
 
       {status.error && (
@@ -130,15 +148,30 @@ export default function Home({
         <ChevronIcon size={17} className="row-chevron" />
       </button>
 
+      <div className="glass traffic-card" data-live={status.connected}>
+        <div className="traffic-head">
+          <span className="text-[10px] tracking-[0.1em] text-sand/45 uppercase">{t('download')} / {t('upload')}</span>
+          <span className="traffic-live" data-on={status.connected}>
+            <span className={status.connected ? 'pulse-dot' : 'h-1.5 w-1.5 rounded-full bg-sand/30'} aria-hidden />
+            {status.connected ? (
+              <span className="num">{`${formatSpeed(status.downSpeed)} · ${formatSpeed(status.upSpeed)}`}</span>
+            ) : (
+              t('ready')
+            )}
+          </span>
+        </div>
+        <TrafficChart samples={samples} />
+      </div>
+
       <div className="glass stats">
         <div className="stat">
           <span className="stat-label">
             <DownloadIcon size={12} />
             {t('download')}
           </span>
-          <span className="stat-value">{formatSpeed(status.downSpeed)}</span>
+          <span className="stat-value num">{formatSpeed(status.downSpeed)}</span>
           <span className="stat-total">
-            {t('total')} {formatBytes(status.down)}
+            {t('total')} <span className="num">{formatBytes(status.down)}</span>
           </span>
         </div>
         <span className="stat-divider" aria-hidden />
@@ -147,9 +180,9 @@ export default function Home({
             <UploadIcon size={12} />
             {t('upload')}
           </span>
-          <span className="stat-value">{formatSpeed(status.upSpeed)}</span>
+          <span className="stat-value num">{formatSpeed(status.upSpeed)}</span>
           <span className="stat-total">
-            {t('total')} {formatBytes(status.up)}
+            {t('total')} <span className="num">{formatBytes(status.up)}</span>
           </span>
         </div>
       </div>

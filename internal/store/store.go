@@ -5,9 +5,19 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
+	"time"
 
 	"aralvpn/internal/model"
+)
+
+// How much history is kept. Old entries are pruned on every save so the file
+// stays small on long-lived installs.
+const (
+	maxSessions   = 500
+	maxSessionAge = 180 * 24 * time.Hour
+	maxHealthAge  = 30 * 24 * time.Hour
 )
 
 // Store is a small mutex-protected JSON document.
@@ -18,6 +28,8 @@ type Store struct {
 }
 
 // Open loads the state file, creating defaults when it is missing or corrupt.
+// Older files are migrated in place; unknown fields are preserved by the
+// typed decode being a superset of the previous schema.
 func Open(dir string) (*Store, error) {
 	s := &Store{path: filepath.Join(dir, "state.json")}
 	s.state = defaultState()
@@ -25,6 +37,7 @@ func Open(dir string) (*Store, error) {
 		var loaded model.State
 		if json.Unmarshal(raw, &loaded) == nil {
 			s.state = loaded
+			migrate(&s.state)
 		}
 	}
 	normalize(&s.state)
@@ -33,20 +46,49 @@ func Open(dir string) (*Store, error) {
 
 func defaultState() model.State {
 	return model.State{
+		SchemaVersion: model.SchemaVersion,
 		Settings: model.Settings{
-			Language:    "fa",
-			ProxyMode:   model.ModeSystem,
-			RoutingMode: model.RoutingRule,
-			MixedPort:   2080,
-			AutoConnect: false,
-			Theme:       "dark",
+			Language:           "fa",
+			ProxyMode:          model.ModeSystem,
+			RoutingMode:        model.RoutingRule,
+			MixedPort:          2080,
+			AutoConnect:        false,
+			Theme:              "dark",
+			CloseToTray:        true,
+			NotifyConnect:      true,
+			NotifyDisconnect:   false,
+			NotifyError:        true,
+			NotifySubscription: true,
+			NotifyUpdate:       true,
 		},
 		Subscriptions: []model.Subscription{},
 		ManualNodes:   []model.Node{},
+		Favorites:     []string{},
+		Health:        map[string]model.NodeHealth{},
+		Sessions:      []model.Session{},
+	}
+}
+
+// migrate fills in the defaults introduced after schema version 1 without
+// touching any value the user already set.
+func migrate(st *model.State) {
+	if st.SchemaVersion < 2 {
+		st.Settings.CloseToTray = true
+		st.Settings.NotifyConnect = true
+		st.Settings.NotifyError = true
+		st.Settings.NotifySubscription = true
+		st.Settings.NotifyUpdate = true
+		st.SchemaVersion = model.SchemaVersion
+	}
+	if st.SchemaVersion == 0 {
+		st.SchemaVersion = model.SchemaVersion
 	}
 }
 
 func normalize(st *model.State) {
+	if st.SchemaVersion == 0 {
+		st.SchemaVersion = model.SchemaVersion
+	}
 	if st.Settings.Language != "en" {
 		st.Settings.Language = "fa"
 	}
@@ -69,6 +111,40 @@ func normalize(st *model.State) {
 	}
 	if st.ManualNodes == nil {
 		st.ManualNodes = []model.Node{}
+	}
+	if st.Favorites == nil {
+		st.Favorites = []string{}
+	}
+	if st.Health == nil {
+		st.Health = map[string]model.NodeHealth{}
+	}
+	if st.Sessions == nil {
+		st.Sessions = []model.Session{}
+	}
+	prune(st)
+}
+
+// prune drops stale health entries and old sessions.
+func prune(st *model.State) {
+	now := time.Now()
+	cutoff := now.Add(-maxHealthAge).Unix()
+	for id, health := range st.Health {
+		if health.CheckedAt < cutoff {
+			delete(st.Health, id)
+		}
+	}
+	if len(st.Sessions) > maxSessions {
+		st.Sessions = st.Sessions[len(st.Sessions)-maxSessions:]
+	}
+	sessionCutoff := now.Add(-maxSessionAge).Unix()
+	if len(st.Sessions) > 0 && st.Sessions[0].StartedAt < sessionCutoff {
+		kept := st.Sessions[:0]
+		for _, session := range st.Sessions {
+			if session.StartedAt >= sessionCutoff {
+				kept = append(kept, session)
+			}
+		}
+		st.Sessions = kept
 	}
 }
 
@@ -122,5 +198,19 @@ func clone(st model.State) model.State {
 	if out.ManualNodes == nil {
 		out.ManualNodes = []model.Node{}
 	}
+	if out.Favorites == nil {
+		out.Favorites = []string{}
+	}
+	if out.Health == nil {
+		out.Health = map[string]model.NodeHealth{}
+	}
+	if out.Sessions == nil {
+		out.Sessions = []model.Session{}
+	}
 	return out
+}
+
+// SortSessions orders history newest first.
+func SortSessions(list []model.Session) {
+	sort.Slice(list, func(i, j int) bool { return list[i].StartedAt < list[j].StartedAt })
 }

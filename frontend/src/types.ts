@@ -31,6 +31,48 @@ export type Settings = {
   autoConnect: boolean
   lastNodeId: string
   theme: Theme
+  autoStart: boolean
+  startMinimized: boolean
+  closeToTray: boolean
+  minimizeToTray: boolean
+  killSwitch: boolean
+  autoSelect: boolean
+  notifyConnect: boolean
+  notifyDisconnect: boolean
+  notifyError: boolean
+  notifySubscription: boolean
+  notifyUpdate: boolean
+}
+
+export type NodeHealth = {
+  delay: number
+  checkedAt: number
+}
+
+export type Session = {
+  id: string
+  nodeId: string
+  nodeName: string
+  protocol: string
+  server: string
+  startedAt: number
+  endedAt: number
+  up: number
+  down: number
+}
+
+export type Usage = {
+  up: number
+  down: number
+  sessions: number
+}
+
+export type Analytics = {
+  history: Session[]
+  today: Usage
+  month: Usage
+  total: Usage
+  live?: Session
 }
 
 export type State = {
@@ -38,6 +80,9 @@ export type State = {
   subscriptions: Subscription[]
   manualNodes: Node[]
   activeNodeId: string
+  favorites: string[]
+  health: Record<string, NodeHealth>
+  sessions: Session[]
 }
 
 export type Status = {
@@ -56,6 +101,30 @@ export type Status = {
   coreReady: boolean
   corePath: string
   error: string
+  killSwitch: boolean
+  killSwitchArmed: boolean
+  killSwitchFailed: boolean
+  isAdmin: boolean
+}
+
+export type DiagnosticsCheck = {
+  key: string
+  ok: boolean
+  detail: string
+  duration: number
+  skipped?: boolean
+}
+
+export type Diagnostics = {
+  generatedAt: number
+  checks: DiagnosticsCheck[]
+  report: string
+}
+
+export type UpdateInfo = {
+  current: string
+  latest: string
+  available: boolean
 }
 
 export const emptyStatus: Status = {
@@ -74,4 +143,8 @@ export const emptyStatus: Status = {
   coreReady: false,
   corePath: '',
   error: '',
+  killSwitch: false,
+  killSwitchArmed: false,
+  killSwitchFailed: false,
+  isAdmin: false,
 }

@@ -18,6 +18,9 @@ func SetSystemProxy(addr, stateDir string) error { return nil }
 // RestoreSystemProxy is a no-op outside Windows.
 func RestoreSystemProxy(stateDir string) error { return nil }
 
+// SystemProxyStatus is always false outside Windows.
+func SystemProxyStatus() (bool, string) { return false, "" }
+
 // OpenPath opens a folder in the platform file manager.
 func OpenPath(path string) error {
 	opener := "xdg-open"

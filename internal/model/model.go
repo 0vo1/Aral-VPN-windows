@@ -20,6 +20,10 @@ const (
 	RoutingDirect = "direct"
 )
 
+// SchemaVersion is bumped whenever the persisted state gains fields whose
+// defaults cannot be expressed by Go's zero value.
+const SchemaVersion = 2
+
 // Node is a single proxy server, either parsed from a share link or taken
 // from a Clash/mihomo subscription. Raw keeps the original proxy mapping for
 // subscription nodes so provider-specific options survive untouched.
@@ -47,23 +51,79 @@ type Subscription struct {
 	Public bool `json:"public,omitempty"`
 }
 
+// NodeHealth is the last latency measurement for one server.
+type NodeHealth struct {
+	Delay     int   `json:"delay"` // milliseconds; 0 means it did not answer
+	CheckedAt int64 `json:"checkedAt"`
+}
+
 // Settings are the user-tunable options.
 type Settings struct {
-	Language     string `json:"language"`    // fa | en
-	ProxyMode    string `json:"proxyMode"`   // system | tun
-	RoutingMode  string `json:"routingMode"` // rule | global | direct
-	MixedPort    int    `json:"mixedPort"`
-	AutoConnect  bool   `json:"autoConnect"`
-	LastNodeID   string `json:"lastNodeId"`
-	Theme        string `json:"theme"` // dark | light
+	Language    string `json:"language"`    // fa | en
+	ProxyMode   string `json:"proxyMode"`   // system | tun
+	RoutingMode string `json:"routingMode"` // rule | global | direct
+	MixedPort   int    `json:"mixedPort"`
+	AutoConnect bool   `json:"autoConnect"`
+	LastNodeID  string `json:"lastNodeId"`
+	Theme       string `json:"theme"` // dark | light
+
+	// Startup and background behaviour.
+	AutoStart      bool `json:"autoStart"`
+	StartMinimized bool `json:"startMinimized"`
+	CloseToTray    bool `json:"closeToTray"`
+	MinimizeToTray bool `json:"minimizeToTray"`
+
+	// Network protection and smart selection.
+	KillSwitch bool `json:"killSwitch"`
+	AutoSelect bool `json:"autoSelect"`
+
+	// Windows notifications, one switch per event family.
+	NotifyConnect      bool `json:"notifyConnect"`
+	NotifyDisconnect   bool `json:"notifyDisconnect"`
+	NotifyError        bool `json:"notifyError"`
+	NotifySubscription bool `json:"notifySubscription"`
+	NotifyUpdate       bool `json:"notifyUpdate"`
+}
+
+// Session is one completed connection, kept for the analytics view.
+type Session struct {
+	ID        string `json:"id"`
+	NodeID    string `json:"nodeId"`
+	NodeName  string `json:"nodeName"`
+	Protocol  string `json:"protocol"`
+	Server    string `json:"server"`
+	StartedAt int64  `json:"startedAt"`
+	EndedAt   int64  `json:"endedAt"`
+	Up        int64  `json:"up"`
+	Down      int64  `json:"down"`
+}
+
+// Usage is an aggregate over a set of sessions.
+type Usage struct {
+	Up       int64 `json:"up"`
+	Down     int64 `json:"down"`
+	Sessions int   `json:"sessions"`
+}
+
+// Analytics is the payload for the analytics view.
+type Analytics struct {
+	History []Session `json:"history"`
+	Today   Usage     `json:"today"`
+	Month   Usage     `json:"month"`
+	Total   Usage     `json:"total"`
+	Live    *Session  `json:"live,omitempty"`
 }
 
 // State is everything that is persisted between runs.
 type State struct {
-	Settings      Settings       `json:"settings"`
-	Subscriptions []Subscription `json:"subscriptions"`
-	ManualNodes   []Node         `json:"manualNodes"`
-	ActiveNodeID  string         `json:"activeNodeId"`
+	SchemaVersion int                   `json:"schemaVersion"`
+	Settings      Settings              `json:"settings"`
+	Subscriptions []Subscription        `json:"subscriptions"`
+	ManualNodes   []Node                `json:"manualNodes"`
+	ActiveNodeID  string                `json:"activeNodeId"`
+	Favorites     []string              `json:"favorites"`
+	Health        map[string]NodeHealth `json:"health"`
+	Sessions      []Session             `json:"sessions"`
 }
 
 // Status is the live connection snapshot pushed to the UI every second.
@@ -83,6 +143,34 @@ type Status struct {
 	CoreReady bool   `json:"coreReady"`
 	CorePath  string `json:"corePath"`
 	Error     string `json:"error"`
+
+	KillSwitch       bool `json:"killSwitch"` // the user enabled the feature
+	KillSwitchArmed  bool `json:"killSwitchArmed"`
+	KillSwitchFailed bool `json:"killSwitchFailed"`
+	IsAdmin          bool `json:"isAdmin"`
+}
+
+// Check is one network diagnostics probe.
+type Check struct {
+	Key      string `json:"key"`
+	OK       bool   `json:"ok"`
+	Detail   string `json:"detail"`
+	Duration int64  `json:"duration"` // milliseconds
+	Skipped  bool   `json:"skipped"`
+}
+
+// Diagnostics is the result of a diagnostics run.
+type Diagnostics struct {
+	GeneratedAt int64   `json:"generatedAt"`
+	Checks      []Check `json:"checks"`
+	Report      string  `json:"report"`
+}
+
+// UpdateInfo is the result of a version check.
+type UpdateInfo struct {
+	Current   string `json:"current"`
+	Latest    string `json:"latest"`
+	Available bool   `json:"available"`
 }
 
 // MakeID builds a stable short identifier from a seed string.

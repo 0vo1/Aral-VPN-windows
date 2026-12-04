@@ -1,4 +1,4 @@
-import { windowAction } from '../bridge'
+import { requestClose, requestMinimise } from '../bridge'
 import type { Theme } from '../types'
 import { AralMark, CloseIcon, MinusIcon, MoonIcon, SunIcon } from './Icons'
 
@@ -23,10 +23,10 @@ export function TitleBar({ theme, onToggleTheme, appName }: Props) {
       >
         {theme === 'dark' ? <SunIcon size={15} strokeWidth={1.7} /> : <MoonIcon size={15} strokeWidth={1.7} />}
       </button>
-      <button type="button" className="win-btn" onClick={() => windowAction('min')} aria-label="Minimise">
-        <MinusIcon size={14} strokeWidth={1.8} />
-      </button>
-      <button type="button" className="win-btn close" onClick={() => windowAction('close')} aria-label="Close">
+      		<button type="button" className="win-btn" onClick={requestMinimise} aria-label="Minimise">
+			<MinusIcon size={14} strokeWidth={1.8} />
+		</button>
+		<button type="button" className="win-btn close" onClick={requestClose} aria-label="Close">
         <CloseIcon size={14} strokeWidth={1.8} />
       </button>
     </header>

@@ -612,7 +612,7 @@ body {
 
 .tabbar-inner {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 3px;
   border-radius: 22px;
   background: color-mix(in srgb, var(--bg-1) 72%, transparent);
@@ -665,7 +665,7 @@ body {
 }
 
 .tab-label {
-  font-size: 9.5px;
+  font-size: 9px;
   letter-spacing: 0.01em;
 }
 
@@ -1006,4 +1006,191 @@ body {
 
 *::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* numbers keep their order in RTL: "104 MB" must not read "MB 104" */
+.num {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* ---------- live traffic, favourites and analytics ---------- */
+
+.traffic-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 14px 12px;
+}
+
+.traffic-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.traffic-live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  color: color-mix(in srgb, var(--text) 56%, transparent);
+}
+
+.traffic {
+  position: relative;
+  height: 46px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface-soft);
+}
+
+.traffic-empty {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: 1px;
+  background: color-mix(in srgb, var(--muted) 22%, transparent);
+}
+
+.traffic-chart {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.traffic-area {
+  fill: color-mix(in srgb, var(--muted) 16%, transparent);
+}
+
+.traffic-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--muted) 85%, transparent);
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.traffic-line-up {
+  stroke: color-mix(in srgb, var(--muted) 42%, transparent);
+  stroke-dasharray: 3 3;
+}
+
+.node-fav {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  opacity: 0.32;
+  color: color-mix(in srgb, var(--muted) 80%, transparent);
+  transition: color 160ms ease, background 160ms ease, opacity 160ms ease;
+}
+
+.cfg-node:hover .node-fav,
+.node-fav[data-on="true"] {
+  opacity: 1;
+}
+
+.node-fav:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+
+.node-fav[data-on="true"] {
+  color: color-mix(in srgb, var(--muted) 95%, transparent);
+}
+
+.auto-strip {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+}
+
+.auto-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  color: color-mix(in srgb, var(--text) 80%, transparent);
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.summary-card {
+  padding: 11px 12px;
+  border-radius: 18px;
+}
+
+.live-card {
+  padding: 12px 14px;
+}
+
+.stats-history {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 13px;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 2px;
+  border-top: 1px solid var(--hairline);
+}
+
+.history-row:first-child {
+  border-top: 0;
+}
+
+.diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 14px;
+  background: var(--surface-soft);
+  padding: 6px 10px;
+}
+
+.diag-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+}
+
+.diag-mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  font-size: 10px;
+  background: color-mix(in srgb, #a8c8a0 18%, transparent);
+  color: #a8c8a0;
+}
+
+.diag-row[data-ok="false"] .diag-mark {
+  background: color-mix(in srgb, #db9a83 18%, transparent);
+  color: #db9a83;
 }

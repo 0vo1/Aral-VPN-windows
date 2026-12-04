@@ -1,8 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { call } from '../bridge'
-import { BoltIcon, DownloadIcon, FolderIcon, GlobeIcon, MoonIcon, SunIcon } from '../components/Icons'
+import {
+  BoltIcon,
+  CheckIcon,
+  CopyIcon,
+  DownloadFolderIcon,
+  DownloadIcon,
+  FolderIcon,
+  GlobeIcon,
+  GaugeIcon,
+  LockIcon,
+  MoonIcon,
+  RefreshIcon,
+  SunIcon,
+} from '../components/Icons'
 import type { Translate } from '../i18n'
-import type { ProxyMode, RoutingMode, Settings, State, Status, Theme } from '../types'
+import type { Diagnostics, ProxyMode, RoutingMode, Settings, State, Status, Theme, UpdateInfo } from '../types'
 
 type Props = {
   t: Translate
@@ -30,6 +43,10 @@ export default function SettingsPage({
   const [draft, setDraft] = useState<Settings>(state.settings)
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState(false)
+  const [diagnostics, setDiagnostics] = useState<Diagnostics | null>(null)
+  const [diagnosing, setDiagnosing] = useState(false)
+  const [update, setUpdate] = useState<UpdateInfo | null>(null)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
 
   useEffect(() => {
     setDraft(state.settings)
@@ -64,6 +81,69 @@ export default function SettingsPage({
     }
   }
 
+  const restartElevated = async () => {
+    try {
+      await call('RestartElevated')
+    } catch (err) {
+      onToast(String(err))
+    }
+  }
+
+  const runDiagnostics = async () => {
+    setDiagnosing(true)
+    try {
+      const result = await call<Diagnostics>('RunDiagnostics')
+      setDiagnostics(result)
+    } catch (err) {
+      onToast(String(err))
+    } finally {
+      setDiagnosing(false)
+    }
+  }
+
+  const copyReport = async () => {
+    if (!diagnostics) return
+    try {
+      await copyText(diagnostics.report)
+      onToast(t('copied'))
+    } catch (err) {
+      onToast(String(err))
+    }
+  }
+
+  const saveReport = async () => {
+    try {
+      await call<string>('SaveDiagnostics')
+      onToast(t('savedReport'))
+    } catch (err) {
+      onToast(String(err))
+    }
+  }
+
+  const checkUpdates = async () => {
+    setCheckingUpdate(true)
+    try {
+      const info = await call<UpdateInfo>('CheckForUpdates')
+      setUpdate(info)
+      onToast(info.available ? `${t('updateAvailable')} · ${info.latest}` : t('upToDate'))
+    } catch (err) {
+      setUpdate(null)
+      onToast(String(err))
+    } finally {
+      setCheckingUpdate(false)
+    }
+  }
+
+  const diagLabels: Record<string, string> = {
+    internet: t('diagInternet'),
+    dns: t('diagDns'),
+    server: t('diagServer'),
+    core: t('diagCore'),
+    mode: t('diagMode'),
+    killswitch: t('diagKillswitch'),
+    permissions: t('diagPermissions'),
+  }
+
   return (
     <div className="mx-auto flex w-full flex-col gap-3 pt-1">
       <div className="px-1">
@@ -82,12 +162,7 @@ export default function SettingsPage({
                 { value: 'tun', label: t('proxyModeTun') },
               ] as { value: ProxyMode; label: string }[]
             ).map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                data-active={draft.proxyMode === option.value}
-                onClick={() => patch({ proxyMode: option.value })}
-              >
+              <button key={option.value} type="button" data-active={draft.proxyMode === option.value} onClick={() => patch({ proxyMode: option.value })}>
                 {option.label}
               </button>
             ))}
@@ -103,12 +178,7 @@ export default function SettingsPage({
                 { value: 'direct', label: t('routingDirect') },
               ] as { value: RoutingMode; label: string }[]
             ).map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                data-active={draft.routingMode === option.value}
-                onClick={() => patch({ routingMode: option.value })}
-              >
+              <button key={option.value} type="button" data-active={draft.routingMode === option.value} onClick={() => patch({ routingMode: option.value })}>
                 {option.label}
               </button>
             ))}
@@ -128,7 +198,41 @@ export default function SettingsPage({
         </Field>
       </section>
 
-      <section className="glass flex flex-col gap-4 px-4 py-4">
+      <section className="glass flex flex-col gap-3 px-4 py-4">
+        <SectionTitle title={t('sectionSafety')} icon={<LockIcon size={14} />} />
+        <ToggleRow label={t('killSwitch')} checked={draft.killSwitch} onChange={(value) => patch({ killSwitch: value })} />
+        <p className="text-[10.5px] leading-5 text-sand/45">{t('killSwitchHint')}</p>
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-soft)] px-3 py-2">
+          <span className="flex items-center gap-1 text-[11px] text-cream/70">
+            {status.killSwitchArmed && <CheckIcon size={12} />}
+            {status.killSwitchArmed ? t('killSwitchArmed') : t('killSwitchOff')}
+          </span>
+          {!status.isAdmin && <span className="text-[10.5px] text-sand/50">{t('killSwitchNeedsAdmin')}</span>}
+        </div>
+        {!status.isAdmin && (
+          <button type="button" className="btn" onClick={() => void restartElevated()}>
+            <LockIcon size={13} />
+            {t('restartElevated')}
+          </button>
+        )}
+      </section>
+
+      <section className="glass flex flex-col gap-3 px-4 py-4">
+        <SectionTitle title={t('sectionBackground')} icon={<DownloadIcon size={14} />} />
+        <ToggleRow label={t('autoStart')} checked={draft.autoStart} onChange={(value) => patch({ autoStart: value })} />
+        <ToggleRow label={t('startMinimized')} checked={draft.startMinimized} onChange={(value) => patch({ startMinimized: value })} />
+        <ToggleRow label={t('closeToTray')} checked={draft.closeToTray} onChange={(value) => patch({ closeToTray: value })} />
+        <ToggleRow label={t('minimizeToTray')} checked={draft.minimizeToTray} onChange={(value) => patch({ minimizeToTray: value })} />
+        <p className="text-[10.5px] leading-5 text-sand/45">{t('trayHint')}</p>
+      </section>
+
+      <section className="glass flex flex-col gap-3 px-4 py-4">
+        <SectionTitle title={t('autoBest')} icon={<GaugeIcon size={14} />} />
+        <ToggleRow label={t('autoSelect')} checked={draft.autoSelect} onChange={(value) => patch({ autoSelect: value })} />
+        <p className="text-[10.5px] leading-5 text-sand/45">{t('autoSelectHint')}</p>
+      </section>
+
+      <section className="glass flex flex-col gap-3 px-4 py-4">
         <SectionTitle title={t('sectionGeneral')} icon={<GlobeIcon size={14} />} />
 
         <Field label={t('theme')}>
@@ -153,18 +257,55 @@ export default function SettingsPage({
           </div>
         </Field>
 
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[12.5px] text-cream/80">{t('autoConnect')}</span>
-          <button
-            type="button"
-            className="switch"
-            data-on={draft.autoConnect}
-            onClick={() => patch({ autoConnect: !draft.autoConnect })}
-            aria-pressed={draft.autoConnect}
-          >
-            <span />
+        <ToggleRow label={t('autoConnect')} checked={draft.autoConnect} onChange={(value) => patch({ autoConnect: value })} />
+      </section>
+
+      <section className="glass flex flex-col gap-3 px-4 py-4">
+        <SectionTitle title={t('sectionNotifications')} icon={<BoltIcon size={14} />} />
+        <ToggleRow label={t('notifyConnect')} checked={draft.notifyConnect} onChange={(value) => patch({ notifyConnect: value })} />
+        <ToggleRow label={t('notifyDisconnect')} checked={draft.notifyDisconnect} onChange={(value) => patch({ notifyDisconnect: value })} />
+        <ToggleRow label={t('notifyError')} checked={draft.notifyError} onChange={(value) => patch({ notifyError: value })} />
+        <ToggleRow label={t('notifySubscription')} checked={draft.notifySubscription} onChange={(value) => patch({ notifySubscription: value })} />
+        <ToggleRow label={t('notifyUpdate')} checked={draft.notifyUpdate} onChange={(value) => patch({ notifyUpdate: value })} />
+      </section>
+
+      <section className="glass flex flex-col gap-3 px-4 py-4">
+        <SectionTitle title={t('sectionDiagnostics')} icon={<GaugeIcon size={14} />} />
+        <p className="text-[10.5px] leading-5 text-sand/45">{t('diagnosticsHint')}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn" onClick={() => void runDiagnostics()} disabled={diagnosing}>
+            <RefreshIcon size={13} className={diagnosing ? 'animate-spin' : undefined} />
+            {diagnosing ? t('diagnosticsRunning') : t('runDiagnostics')}
           </button>
+          {diagnostics && (
+            <>
+              <button type="button" className="btn" onClick={() => void copyReport()}>
+                <CopyIcon size={13} />
+                {t('copyReport')}
+              </button>
+              <button type="button" className="btn" onClick={() => void saveReport()}>
+                <DownloadFolderIcon size={13} />
+                {t('saveReport')}
+              </button>
+            </>
+          )}
         </div>
+        {diagnostics && (
+          <div className="diag-list">
+            {diagnostics.checks.map((check) => (
+              <div key={check.key} className="diag-row" data-ok={check.ok}>
+                <span className="diag-mark">{check.ok ? <CheckIcon size={12} /> : '!'}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[11.5px] text-cream/80">{diagLabels[check.key] ?? check.key}</span>
+                  <span dir="ltr" className="block truncate text-[10px] text-sand/45">
+                    {check.detail}
+                  </span>
+                </span>
+                <span className="shrink-0 text-[10px] tabular-nums text-sand/35">{check.duration} ms</span>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="glass flex flex-col gap-3 px-4 py-4">
@@ -193,8 +334,19 @@ export default function SettingsPage({
         <div className="flex items-center justify-between text-[11.5px] text-cream/75">
           <span>{t('version')}</span>
           <span className="tabular-nums text-sand/60" dir="ltr">
-            1.1.0
+            {update?.current || '1.2.0'}
           </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn" onClick={() => void checkUpdates()} disabled={checkingUpdate}>
+            <RefreshIcon size={13} className={checkingUpdate ? 'animate-spin' : undefined} />
+            {checkingUpdate ? t('updateChecking') : t('updateCheck')}
+          </button>
+          {update && (
+            <span className={`text-[10.5px] ${update.available ? 'text-[#a8c8a0]' : 'text-sand/50'}`}>
+              {update.available ? `v${update.latest}` : t('upToDate')}
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap gap-1.5">
           {['VLESS', 'VMess', 'Trojan', 'SS', 'Hysteria2', 'AnyTLS', 'SOCKS5', 'WireGuard', 'TUIC'].map((item) => (
@@ -215,6 +367,21 @@ export default function SettingsPage({
   )
 }
 
+async function copyText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const area = document.createElement('textarea')
+  area.value = text
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  document.execCommand('copy')
+  document.body.removeChild(area)
+}
+
 function SectionTitle({ title, icon }: { title: string; icon: ReactNode }) {
   return (
     <div className="flex items-center gap-2 text-sand/80">
@@ -230,6 +397,24 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       <span className="text-[12.5px] text-cream/80">{label}</span>
       {children}
       {hint && <p className="text-[10.5px] leading-5 text-sand/45">{hint}</p>}
+    </div>
+  )
+}
+
+function ToggleRow({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <span className="text-[12.5px] text-cream/80">{label}</span>
+      <button
+        type="button"
+        className="switch"
+        data-on={checked}
+        onClick={() => onChange(!checked)}
+        aria-pressed={checked}
+        role="switch"
+      >
+        <span />
+      </button>
     </div>
   )
 }

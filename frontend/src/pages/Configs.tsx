@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { call } from '../bridge'
-import { AlertIcon, CheckIcon, ChevronIcon, GaugeIcon, LayersIcon, PlusIcon, RefreshIcon, TrashIcon } from '../components/Icons'
+import { AlertIcon, BoltIcon, CheckIcon, ChevronIcon, GaugeIcon, LayersIcon, PlusIcon, RefreshIcon, StarIcon, TrashIcon } from '../components/Icons'
 import type { Translate } from '../i18n'
 import { protocolLabels } from '../i18n'
 import { formatDate, latencyTone } from '../lib/format'
@@ -91,6 +91,31 @@ export default function Configs({ t, state, status, onConnect, onDisconnect, onC
     }
   }, [state.manualNodes, onToast])
 
+  const connectBest = useCallback(async () => {
+    setBusy((current) => ({ ...current, best: 'ping' }))
+    try {
+      const node = await call<Node>('ConnectBest')
+      await onChanged()
+      onToast(`${t('statusConnected')} · ${node.name}`)
+    } catch (err) {
+      onToast(String(err))
+    } finally {
+      setBusy((current) => ({ ...current, best: undefined }))
+    }
+  }, [onChanged, onToast, t])
+
+  const toggleFavorite = useCallback(
+    async (id: string, favorite: boolean) => {
+      try {
+        await call('SetFavorite', id, favorite)
+        await onChanged()
+      } catch (err) {
+        onToast(String(err))
+      }
+    },
+    [onChanged, onToast],
+  )
+
   const removeSub = useCallback(
     async (id: string) => {
       try {
@@ -151,9 +176,35 @@ export default function Configs({ t, state, status, onConnect, onDisconnect, onC
     }
   }, [links, onChanged, onToast, t])
 
+  const health = state.health ?? {}
+  const favorites = useMemo(() => new Set(state.favorites ?? []), [state.favorites])
+  const lastTested = useMemo(() => {
+    const stamps = Object.values(health)
+      .map((entry) => entry.checkedAt)
+      .filter((value) => value > 0)
+    if (stamps.length === 0) return ''
+    const latest = new Date(Math.max(...stamps) * 1000).toISOString()
+    return `${t('lastTested')} · ${formatDate(latest, state.settings.language)}`
+  }, [health, state.settings.language, t])
+
   const renderNodes = (key: string, nodes: Node[]) => {
     const delays = pings[key] ?? {}
-    const sorted = [...nodes].sort((a, b) => a.name.localeCompare(b.name, 'fa', { numeric: true }))
+    const delayOf = (id: string) =>
+      Object.prototype.hasOwnProperty.call(delays, id) ? delays[id] : health[id]?.delay ?? -1
+    const tested = (id: string) => Object.prototype.hasOwnProperty.call(delays, id) || Boolean(health[id])
+
+    const sorted = [...nodes].sort((a, b) => {
+      const favA = favorites.has(a.id) ? 0 : 1
+      const favB = favorites.has(b.id) ? 0 : 1
+      if (favA !== favB) return favA - favB
+      const delayA = delayOf(a.id)
+      const delayB = delayOf(b.id)
+      const reachableA = delayA > 0 ? 0 : 1
+      const reachableB = delayB > 0 ? 0 : 1
+      if (reachableA !== reachableB) return reachableA - reachableB
+      if (delayA > 0 && delayB > 0 && delayA !== delayB) return delayA - delayB
+      return a.name.localeCompare(b.name, 'fa', { numeric: true })
+    })
     if (sorted.length === 0) {
       return <p className="cfg-empty">{t('emptySubs')}</p>
     }
@@ -161,11 +212,22 @@ export default function Configs({ t, state, status, onConnect, onDisconnect, onC
       <div className="cfg-nodes">
         {sorted.map((node) => {
           const active = status.connected && status.nodeId === node.id
-          const hasPing = Object.prototype.hasOwnProperty.call(delays, node.id)
-          const delay = delays[node.id] ?? 0
+          const hasPing = tested(node.id)
+          const delay = delayOf(node.id)
           const dead = hasPing && delay <= 0
+          const favorite = favorites.has(node.id)
           return (
             <div key={node.id} className="cfg-node" data-active={active} data-dead={dead}>
+              <button
+                type="button"
+                className="node-fav"
+                data-on={favorite}
+                onClick={() => void toggleFavorite(node.id, !favorite)}
+                aria-label={t('favorite')}
+                aria-pressed={favorite}
+              >
+                <StarIcon size={13} filled={favorite} />
+              </button>
               <button
                 type="button"
                 className="cfg-node-main"
@@ -206,6 +268,19 @@ export default function Configs({ t, state, status, onConnect, onDisconnect, onC
           <p className="mt-0.5 text-[11px] text-sand/55">{t('configsSubtitle')}</p>
         </div>
         <span className="chip">{state.subscriptions.reduce((sum, sub) => sum + sub.nodes.length, 0) + state.manualNodes.length}</span>
+      </div>
+
+      <div className="glass auto-strip">
+        <span className="auto-icon">
+          <BoltIcon size={16} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[12.5px] text-cream/90">{t('autoBest')}</p>
+          <p className="mt-0.5 truncate text-[10.5px] text-sand/45">{lastTested || t('autoBestHint')}</p>
+        </div>
+        <button type="button" className="btn btn-primary" onClick={() => void connectBest()} disabled={busy.best === 'ping'}>
+          {busy.best === 'ping' ? t('pinging') : t('connect')}
+        </button>
       </div>
 
       {subscriptions.map((sub) => {

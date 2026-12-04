@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"log"
 
@@ -30,7 +31,14 @@ func main() {
 		AssetServer:      &assetserver.Options{Assets: assets},
 		OnStartup:        app.startup,
 		OnShutdown:       app.shutdown,
-		Bind:             []interface{}{app},
+		OnBeforeClose:    func(ctx context.Context) bool { return app.beforeClose() },
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId: "8f1e7d92-aral-vpn-desktop",
+			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
+				app.showWindow()
+			},
+		},
+		Bind: []interface{}{app},
 		Windows: &windows.Options{
 			WebviewIsTransparent:              true,
 			WindowIsTranslucent:               true,

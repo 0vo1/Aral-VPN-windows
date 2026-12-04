@@ -24,7 +24,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const appVersion = "1.1.0"
+const appVersion = "1.2.0"
 
 // The built-in free subscription that ships with the app.
 const (
@@ -48,6 +48,17 @@ type App struct {
 	active    *model.Node
 	startedAt time.Time
 	lastErr   string
+	session   *model.Session
+	sessionUp int64
+	sessionDn int64
+	killArmed bool
+	killFail  bool
+	quitting  bool
+
+	tray       *platform.Tray
+	tooltip    string
+	notifyMu   sync.Mutex
+	lastNotify map[string]time.Time
 }
 
 // NewApp creates the backend; everything else happens in startup.
@@ -77,12 +88,30 @@ func (a *App) startup(ctx context.Context) {
 	a.store = st
 	a.engine = engine.New(filepath.Join(a.dir, "engine"))
 	a.fetcher = sub.New()
+	a.lastNotify = map[string]time.Time{}
+
+	// A crash or a forced quit can leave the firewall kill switch armed. Clear
+	// it before anything else so the user is never left without internet.
+	if platform.RecoverKillSwitch(a.dir) {
+		runtime.LogErrorf(ctx, "kill switch rules from a previous session were cleared")
+	}
 
 	a.ensurePublicSubscription()
+	a.startTray()
 
 	go a.statusLoop()
 
 	snapshot := a.store.Snapshot()
+	if snapshot.Settings.StartMinimized {
+		go func() {
+			time.Sleep(400 * time.Millisecond)
+			// Never hide the window when the tray is unavailable: the app would
+			// become unreachable.
+			if a.ctx != nil && a.tray != nil {
+				runtime.WindowHide(a.ctx)
+			}
+		}()
+	}
 	if snapshot.Settings.AutoConnect && snapshot.Settings.LastNodeID != "" {
 		nodeID := snapshot.Settings.LastNodeID
 		go func() {
@@ -95,9 +124,14 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.connMu.Lock()
+	defer a.connMu.Unlock()
+	a.stopTray()
 	if a.engine != nil {
 		a.engine.Stop()
 	}
+	a.disarmKillSwitch()
+	a.finalizeSession()
 	_ = platform.RestoreSystemProxy(a.dir)
 }
 
@@ -118,6 +152,7 @@ func (a *App) emitStatus() {
 	}
 	status := a.refreshStatus()
 	runtime.EventsEmit(a.ctx, "status", status)
+	a.updateTray(status)
 }
 
 // GetState returns the persisted settings, subscriptions and manual servers.
@@ -163,23 +198,36 @@ func (a *App) refreshStatus() model.Status {
 			status.Down = down
 			status.UpSpeed = upSpeed
 			status.DownSpeed = downSpeed
+			a.recordUsage(up, down)
 		}
 	case active != nil && !running:
 		a.mu.Lock()
+		lost := a.active
 		a.active = nil
 		a.startedAt = time.Time{}
 		a.mu.Unlock()
 		_ = platform.RestoreSystemProxy(a.dir)
+		a.disarmKillSwitch()
+		a.finalizeSession()
 		_ = a.store.Update(func(s *model.State) error {
 			s.ActiveNodeID = ""
 			return nil
 		})
 		status.Error = "connection lost"
+		status.KillSwitch = st.Settings.KillSwitch
+		status.IsAdmin = platform.IsAdmin()
+		a.notifyUnexpectedDrop(lost)
 		return status
 	}
 	if status.Error == "" {
 		status.Error = lastErr
 	}
+	status.KillSwitch = st.Settings.KillSwitch
+	status.IsAdmin = platform.IsAdmin()
+	a.mu.Lock()
+	status.KillSwitchArmed = a.killArmed
+	status.KillSwitchFailed = a.killFail
+	a.mu.Unlock()
 	return status
 }
 
@@ -187,6 +235,11 @@ func (a *App) refreshStatus() model.Status {
 func (a *App) Connect(nodeID string) error {
 	a.connMu.Lock()
 	defer a.connMu.Unlock()
+
+	// Switching servers while connected ends the previous session cleanly so
+	// its traffic is not lost or counted twice.
+	a.captureUsage()
+	a.finalizeSession()
 
 	st := a.store.Snapshot()
 	node, err := findNode(st, nodeID)
@@ -216,10 +269,20 @@ func (a *App) Connect(nodeID string) error {
 		_ = platform.RestoreSystemProxy(a.dir)
 	}
 
+	now := time.Now()
 	a.mu.Lock()
 	a.active = node
-	a.startedAt = time.Now()
+	a.startedAt = now
 	a.lastErr = ""
+	a.session = &model.Session{
+		ID:        strconv.FormatInt(now.UnixNano(), 10),
+		NodeID:    node.ID,
+		NodeName:  node.Name,
+		Protocol:  node.Protocol,
+		Server:    node.Server,
+		StartedAt: now.Unix(),
+	}
+	a.sessionUp, a.sessionDn = 0, 0
 	a.mu.Unlock()
 
 	_ = a.store.Update(func(s *model.State) error {
@@ -227,7 +290,9 @@ func (a *App) Connect(nodeID string) error {
 		s.Settings.LastNodeID = node.ID
 		return nil
 	})
+	a.armKillSwitch(st.Settings)
 	a.emitStatus()
+	a.notifyConnected(node)
 	return nil
 }
 
@@ -240,13 +305,16 @@ func (a *App) Disconnect() error {
 }
 
 func (a *App) disconnectLocked() {
+	a.captureUsage()
 	a.engine.Stop()
 	_ = platform.RestoreSystemProxy(a.dir)
+	a.disarmKillSwitch()
 	a.mu.Lock()
 	a.active = nil
 	a.startedAt = time.Time{}
 	a.lastErr = ""
 	a.mu.Unlock()
+	a.finalizeSession()
 	_ = a.store.Update(func(s *model.State) error {
 		s.ActiveNodeID = ""
 		return nil
@@ -409,7 +477,17 @@ func (a *App) RefreshSubscription(id string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	a.notifySubscription(st.Subscriptions[indexOfSubscription(st, id)].Name, len(nodes))
 	return len(nodes), nil
+}
+
+func indexOfSubscription(st model.State, id string) int {
+	for i := range st.Subscriptions {
+		if st.Subscriptions[i].ID == id {
+			return i
+		}
+	}
+	return 0
 }
 
 // AddLinks imports one or more share links entered by hand.
@@ -492,9 +570,17 @@ func (a *App) PingNode(id string) (int, error) {
 	active := a.active
 	a.mu.Unlock()
 	if active != nil && active.ID == node.ID && a.engine.Running() {
-		return a.engine.Delay("ARAL")
+		delay, err := a.engine.Delay("ARAL")
+		if err == nil {
+			a.persistHealth(map[string]int{node.ID: delay})
+		}
+		return delay, err
 	}
-	return tcpPing(node.Server, node.Port)
+	delay, err := tcpPing(node.Server, node.Port)
+	if err == nil {
+		a.persistHealth(map[string]int{node.ID: delay})
+	}
+	return delay, err
 }
 
 // PingAll measures latency for every known server.
@@ -557,11 +643,17 @@ func (a *App) SaveSettings(in model.Settings) error {
 	a.connMu.Lock()
 	defer a.connMu.Unlock()
 
+	prev := a.store.Snapshot().Settings
 	if err := a.store.Update(func(s *model.State) error {
 		s.Settings = in
 		return nil
 	}); err != nil {
 		return err
+	}
+	if in.AutoStart != prev.AutoStart {
+		if err := platform.SetAutoStart(in.AutoStart); err != nil {
+			return fmt.Errorf("autostart: %w", err)
+		}
 	}
 
 	a.mu.Lock()
@@ -571,6 +663,8 @@ func (a *App) SaveSettings(in model.Settings) error {
 		if in.ProxyMode == model.ModeTUN {
 			_ = platform.RestoreSystemProxy(a.dir)
 		}
+		a.syncKillSwitch(prev, in, false)
+		a.emitStatus()
 		return nil
 	}
 	cfg, err := a.buildConfig(in, *active)
@@ -588,6 +682,7 @@ func (a *App) SaveSettings(in model.Settings) error {
 	} else {
 		_ = platform.RestoreSystemProxy(a.dir)
 	}
+	a.syncKillSwitch(prev, in, true)
 	a.emitStatus()
 	return nil
 }
@@ -730,6 +825,7 @@ func (a *App) pingNodes(nodes []model.Node) map[string]int {
 		}(node)
 	}
 	wg.Wait()
+	a.persistHealth(results)
 	return results
 }
 

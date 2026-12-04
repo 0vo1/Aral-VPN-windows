@@ -9,6 +9,7 @@ import Home from './pages/Home'
 import Configs from './pages/Configs'
 import Logs from './pages/Logs'
 import SettingsPage from './pages/Settings'
+import Stats from './pages/Stats'
 
 export default function App() {
   const [state, setState] = useState<State | null>(null)
@@ -41,6 +42,14 @@ export default function App() {
 
   useEffect(
     () =>
+      onEvent('notice', (payload) => {
+        setToast({ id: Date.now(), text: String(payload) })
+      }),
+    [],
+  )
+
+  useEffect(
+    () =>
       onEvent('core-progress', (payload) => {
         setCoreMessage(String(payload))
       }),
@@ -70,6 +79,19 @@ export default function App() {
     async (id?: string) => {
       const target = id || state?.settings.lastNodeId || status.nodeId
       if (!target) {
+        if (state?.settings.autoSelect) {
+          setBusy(true)
+          try {
+            await call('ConnectBest')
+            await refresh()
+          } catch (err) {
+            showToast(String(err))
+            await refresh()
+          } finally {
+            setBusy(false)
+          }
+          return
+        }
         setPage('configs')
         showToast(t('emptyConfigs'))
         return
@@ -169,6 +191,7 @@ export default function App() {
               onToast={showToast}
             />
           )}
+          {page === 'stats' && <Stats t={t} state={state} status={status} onToast={showToast} />}
           {page === 'logs' && <Logs t={t} />}
           {page === 'settings' && (
             <SettingsPage

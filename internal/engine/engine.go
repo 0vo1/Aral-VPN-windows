@@ -275,6 +275,17 @@ func (m *Manager) do(method, path string, out any) error {
 	return nil
 }
 
+// Version returns the running core version from its controller.
+func (m *Manager) Version() (string, error) {
+	var payload struct {
+		Version string `json:"version"`
+	}
+	if err := m.do(http.MethodGet, "/version", &payload); err != nil {
+		return "", err
+	}
+	return payload.Version, nil
+}
+
 func (m *Manager) pingController() error {
 	var payload struct {
 		Version string `json:"version"`
