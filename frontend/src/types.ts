@@ -1,6 +1,12 @@
 export type Language = 'fa' | 'en'
 export type Theme = 'dark' | 'light'
 export type ProxyMode = 'system' | 'tun'
+export type ProxyScope = 'all' | 'apps'
+
+export type AppInfo = {
+  name: string
+  path?: string
+}
 export type RoutingMode = 'rule' | 'global' | 'direct'
 
 export type Node = {
@@ -37,6 +43,8 @@ export type Settings = {
   minimizeToTray: boolean
   killSwitch: boolean
   autoSelect: boolean
+  proxyScope: ProxyScope
+  proxyApps: string[]
   notifyConnect: boolean
   notifyDisconnect: boolean
   notifyError: boolean
@@ -105,6 +113,8 @@ export type Status = {
   killSwitchArmed: boolean
   killSwitchFailed: boolean
   isAdmin: boolean
+  scope: ProxyScope
+  appCount: number
 }
 
 export type DiagnosticsCheck = {
@@ -147,4 +157,6 @@ export const emptyStatus: Status = {
   killSwitchArmed: false,
   killSwitchFailed: false,
   isAdmin: false,
+  scope: 'all',
+  appCount: 0,
 }

@@ -3,6 +3,7 @@ import { call } from '../bridge'
 import {
   BoltIcon,
   CheckIcon,
+  CloseIcon,
   CopyIcon,
   DownloadFolderIcon,
   DownloadIcon,
@@ -15,7 +16,7 @@ import {
   SunIcon,
 } from '../components/Icons'
 import type { Translate } from '../i18n'
-import type { Diagnostics, ProxyMode, RoutingMode, Settings, State, Status, Theme, UpdateInfo } from '../types'
+import type { AppInfo, Diagnostics, ProxyMode, ProxyScope, RoutingMode, Settings, State, Status, Theme, UpdateInfo } from '../types'
 
 type Props = {
   t: Translate
@@ -47,6 +48,8 @@ export default function SettingsPage({
   const [diagnosing, setDiagnosing] = useState(false)
   const [update, setUpdate] = useState<UpdateInfo | null>(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [running, setRunning] = useState<AppInfo[]>([])
+  const [loadingApps, setLoadingApps] = useState(false)
 
   useEffect(() => {
     setDraft(state.settings)
@@ -59,6 +62,58 @@ export default function SettingsPage({
   }, [savedAt])
 
   const patch = (changes: Partial<Settings>) => setDraft((current) => ({ ...current, ...changes }))
+
+  // Reading the open programs is only useful once the user asked for it.
+  useEffect(() => {
+    if (draft.proxyScope !== 'apps' || running.length > 0) return
+    let cancelled = false
+    setLoadingApps(true)
+    void call<AppInfo[]>('RunningApps')
+      .then((list) => {
+        if (!cancelled) setRunning(list)
+      })
+      .catch(() => {})
+      .finally(() => {
+        // The list arriving re-runs the effect, so this flag must always be
+        // cleared even when the request was superseded.
+        setLoadingApps(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [draft.proxyScope, running.length])
+
+  const setScope = (scope: ProxyScope) => {
+    // Only the full tunnel can tell programs apart, so picking apps switches
+    // the connection mode with it instead of leaving a setting that cannot work.
+    if (scope === 'apps') {
+      patch({ proxyScope: scope, proxyMode: 'tun', routingMode: 'rule' })
+      return
+    }
+    patch({ proxyScope: scope })
+  }
+
+  const addApp = (raw: string) => {
+    const name = raw.trim()
+    if (!name) return
+    setDraft((current) =>
+      current.proxyApps.some((item) => item.toLowerCase() === name.toLowerCase())
+        ? current
+        : { ...current, proxyApps: [...current.proxyApps, name] },
+    )
+  }
+
+  const removeApp = (name: string) =>
+    setDraft((current) => ({ ...current, proxyApps: current.proxyApps.filter((item) => item !== name) }))
+
+  const pickApps = async () => {
+    try {
+      const picked = await call<AppInfo[]>('PickApps')
+      picked.forEach((app) => addApp(app.name))
+    } catch (err) {
+      onToast(String(err))
+    }
+  }
 
   const save = async () => {
     setSaving(true)
@@ -162,14 +217,23 @@ export default function SettingsPage({
                 { value: 'tun', label: t('proxyModeTun') },
               ] as { value: ProxyMode; label: string }[]
             ).map((option) => (
-              <button key={option.value} type="button" data-active={draft.proxyMode === option.value} onClick={() => patch({ proxyMode: option.value })}>
+              <button
+                key={option.value}
+                type="button"
+                data-active={draft.proxyMode === option.value}
+                onClick={() =>
+                  option.value === 'system'
+                    ? patch({ proxyMode: 'system', proxyScope: 'all' })
+                    : patch({ proxyMode: 'tun' })
+                }
+              >
                 {option.label}
               </button>
             ))}
           </div>
         </Field>
 
-        <Field label={t('routing')}>
+        <Field label={t('routing')} hint={draft.proxyScope === 'apps' ? t('appsRoutingNote') : undefined}>
           <div className="segmented">
             {(
               [
@@ -178,7 +242,13 @@ export default function SettingsPage({
                 { value: 'direct', label: t('routingDirect') },
               ] as { value: RoutingMode; label: string }[]
             ).map((option) => (
-              <button key={option.value} type="button" data-active={draft.routingMode === option.value} onClick={() => patch({ routingMode: option.value })}>
+              <button
+                key={option.value}
+                type="button"
+                data-active={draft.routingMode === option.value}
+                disabled={draft.proxyScope === 'apps'}
+                onClick={() => patch({ routingMode: option.value })}
+              >
                 {option.label}
               </button>
             ))}
@@ -199,9 +269,76 @@ export default function SettingsPage({
       </section>
 
       <section className="glass flex flex-col gap-3 px-4 py-4">
+        <SectionTitle title={t('sectionScope')} icon={<GlobeIcon size={14} />} />
+
+        <Field label={t('proxyScope')} hint={draft.proxyScope === 'apps' ? t('proxyScopeAppsHint') : t('proxyScopeAllHint')}>
+          <div className="segmented">
+            <button type="button" data-active={draft.proxyScope === 'all'} onClick={() => setScope('all')}>
+              {t('proxyScopeAll')}
+            </button>
+            <button type="button" data-active={draft.proxyScope === 'apps'} onClick={() => setScope('apps')}>
+              {t('proxyScopeApps')}
+            </button>
+          </div>
+        </Field>
+
+        {draft.proxyScope === 'apps' && (
+          <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-sand/55">{t('appsSelected')}</span>
+              <span className="text-[10.5px] tabular-nums text-sand/40">
+                {draft.proxyApps.length} {t('appsUnit')}
+              </span>
+            </div>
+
+            <div className="app-list">
+              {draft.proxyApps.length === 0 && <p className="app-empty">{t('appsEmpty')}</p>}
+              {draft.proxyApps.map((name) => (
+                <div key={name} className="app-row">
+                  <span className="app-dot" aria-hidden />
+                  <span dir="ltr" className="min-w-0 flex-1 truncate text-[11.5px] text-cream/80">
+                    {name}
+                  </span>
+                  <button type="button" className="app-drop" onClick={() => removeApp(name)} aria-label={t('appsRemove')}>
+                    <CloseIcon size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <select
+                className="input"
+                value=""
+                onChange={(event) => addApp(event.target.value)}
+                disabled={loadingApps || running.length === 0}
+              >
+                <option value="">{loadingApps ? t('appsLoading') : t('appsAddRunning')}</option>
+                {running
+                  .filter((app) => !draft.proxyApps.some((item) => item.toLowerCase() === app.name.toLowerCase()))
+                  .map((app) => (
+                    <option key={app.name} value={app.name}>
+                      {app.name}
+                    </option>
+                  ))}
+              </select>
+              <button type="button" className="btn w-full justify-center" onClick={() => void pickApps()}>
+                <FolderIcon size={13} />
+                {t('appsPick')}
+              </button>
+            </div>
+
+            {running.length === 0 && !loadingApps && <p className="text-[10.5px] text-sand/40">{t('appsRunningEmpty')}</p>}
+            {!status.isAdmin && <p className="text-[10.5px] text-[#db9a83]">{t('appsNeedAdmin')}</p>}
+          </div>
+        )}
+      </section>
+
+      <section className="glass flex flex-col gap-3 px-4 py-4">
         <SectionTitle title={t('sectionSafety')} icon={<LockIcon size={14} />} />
         <ToggleRow label={t('killSwitch')} checked={draft.killSwitch} onChange={(value) => patch({ killSwitch: value })} />
         <p className="text-[10.5px] leading-5 text-sand/45">{t('killSwitchHint')}</p>
+        {draft.proxyScope === 'apps' && <p className="text-[10.5px] leading-5 text-sand/45">{t('killSwitchAppsHint')}</p>}
         <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface-soft)] px-3 py-2">
           <span className="flex items-center gap-1 text-[11px] text-cream/70">
             {status.killSwitchArmed && <CheckIcon size={12} />}
@@ -334,7 +471,7 @@ export default function SettingsPage({
         <div className="flex items-center justify-between text-[11.5px] text-cream/75">
           <span>{t('version')}</span>
           <span className="tabular-nums text-sand/60" dir="ltr">
-            {update?.current || '1.2.0'}
+            {update?.current || '1.3.0'}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2">

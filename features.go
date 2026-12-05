@@ -209,7 +209,9 @@ func pickBest(nodes []model.Node, results map[string]int, favorites []string) (m
  * ------------------------------------------------------------------------ */
 
 func (a *App) armKillSwitch(settings model.Settings) {
-	if !settings.KillSwitch {
+	// In per-app mode the programs that are not tunneled must keep working,
+	// so blocking all other traffic would defeat the mode itself.
+	if !settings.KillSwitch || settings.PerApp() {
 		return
 	}
 	core, ok := a.engine.CorePath()
@@ -254,7 +256,7 @@ func (a *App) disarmKillSwitch() {
 // syncKillSwitch reconciles the firewall with the saved setting after a change.
 func (a *App) syncKillSwitch(prev, next model.Settings, running bool) {
 	switch {
-	case !running || !next.KillSwitch:
+	case !running || !next.KillSwitch || next.PerApp():
 		a.disarmKillSwitch()
 	case next.KillSwitch && !prev.KillSwitch:
 		a.armKillSwitch(next)
@@ -528,6 +530,42 @@ func (a *App) RestartElevated() error {
 }
 
 /* --------------------------------------------------------------------------
+ * Per-app proxying
+ * ------------------------------------------------------------------------ */
+
+// RunningApps lists the programs that are open right now so the user can send
+// only those through the tunnel.
+func (a *App) RunningApps() []model.AppInfo {
+	return platform.RunningApps()
+}
+
+// PickApps opens the file picker and returns the chosen executables, which
+// covers programs that are not running yet or live outside the usual folders.
+func (a *App) PickApps() ([]model.AppInfo, error) {
+	if a.ctx == nil {
+		return nil, errors.New("the interface is not ready yet")
+	}
+	paths, err := runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
+		Title: a.text("انتخاب برنامه", "Choose an app"),
+		Filters: []runtime.FileFilter{
+			{DisplayName: a.text("برنامه‌ها (*.exe)", "Applications (*.exe)"), Pattern: "*.exe"},
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.AppInfo, 0, len(paths))
+	for _, path := range paths {
+		name := filepath.Base(path)
+		if name == "" {
+			continue
+		}
+		out = append(out, model.AppInfo{Name: name, Path: path})
+	}
+	return out, nil
+}
+
+/* --------------------------------------------------------------------------
  * Network diagnostics
  * ------------------------------------------------------------------------ */
 
@@ -590,6 +628,12 @@ func (a *App) RunDiagnostics() model.Diagnostics {
 	}))
 
 	checks = append(checks, probe("mode", func() (bool, string) {
+		if st.Settings.PerApp() {
+			if !platform.IsAdmin() {
+				return false, "per-app mode needs administrator rights"
+			}
+			return true, fmt.Sprintf("TUN · %d program(s)", len(st.Settings.ProxyApps))
+		}
 		if st.Settings.ProxyMode == model.ModeTUN {
 			if !platform.IsAdmin() {
 				return false, "TUN mode needs administrator rights"
@@ -608,6 +652,9 @@ func (a *App) RunDiagnostics() model.Diagnostics {
 	}))
 
 	checks = append(checks, probe("killswitch", func() (bool, string) {
+		if st.Settings.PerApp() {
+			return true, "inactive in per-app mode"
+		}
 		if !st.Settings.KillSwitch {
 			return true, "disabled"
 		}
@@ -686,6 +733,7 @@ func buildReport(version string, st model.State, checks []model.Check) string {
 	fmt.Fprintf(&b, "Generated: %s\n", time.Now().Format(time.RFC3339))
 	fmt.Fprintf(&b, "Version: %s\n", version)
 	fmt.Fprintf(&b, "Mode: %s / %s\n", st.Settings.ProxyMode, st.Settings.RoutingMode)
+	fmt.Fprintf(&b, "Scope: %s (%d program(s))\n", st.Settings.ProxyScope, len(st.Settings.ProxyApps))
 	fmt.Fprintf(&b, "Local port: %d\n", st.Settings.MixedPort)
 	fmt.Fprintf(&b, "Servers: %d\n", len(allNodes(st)))
 	fmt.Fprintf(&b, "Kill switch setting: %v\n\n", st.Settings.KillSwitch)

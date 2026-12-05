@@ -52,6 +52,9 @@ func TestBuildSystemProxy(t *testing.T) {
 	if doc["mixed-port"] != 2080 || doc["mode"] != "rule" {
 		t.Fatalf("unexpected core settings: %+v", doc)
 	}
+	if doc["find-process-mode"] != "off" {
+		t.Fatalf("process matching must stay off for the whole system: %v", doc["find-process-mode"])
+	}
 	if doc["external-controller"] != "127.0.0.1:9091" || doc["secret"] != "s3cret" {
 		t.Fatalf("controller settings wrong: %+v", doc)
 	}
@@ -92,6 +95,34 @@ func TestBuildTUNAndGlobal(t *testing.T) {
 	}
 	if doc["mode"] != "global" {
 		t.Fatalf("mode: %v", doc["mode"])
+	}
+}
+
+func TestBuildPerApp(t *testing.T) {
+	doc := build(t, Input{
+		Node:        sampleNode(),
+		ProxyMode:   model.ModeTUN,
+		RoutingMode: model.RoutingGlobal,
+		Processes:   []string{"chrome.exe", " C:\\Apps\\Telegram.exe "},
+	})
+	if doc["mode"] != "rule" {
+		t.Fatalf("per-app mode must always use rule routing: %v", doc["mode"])
+	}
+	if doc["find-process-mode"] != "strict" {
+		t.Fatalf("process matching was not enabled: %v", doc["find-process-mode"])
+	}
+	if _, ok := doc["tun"].(map[string]any); !ok {
+		t.Fatal("per-app mode needs the tunnel")
+	}
+	rules, _ := doc["rules"].([]any)
+	if len(rules) < 3 {
+		t.Fatalf("unexpected rules: %+v", rules)
+	}
+	if rules[0] != "PROCESS-NAME,chrome.exe,ARAL" || rules[1] != "PROCESS-NAME,Telegram.exe,ARAL" {
+		t.Fatalf("selected programs must be routed first: %+v", rules)
+	}
+	if last := rules[len(rules)-1]; last != "MATCH,DIRECT" {
+		t.Fatalf("everything else must stay off the tunnel: %v", last)
 	}
 }
 

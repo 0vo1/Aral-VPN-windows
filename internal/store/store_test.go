@@ -64,6 +64,52 @@ func TestOpenMigratesWithoutLosingData(t *testing.T) {
 	}
 }
 
+func TestPerAppScopeRoundTrips(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(func(st *model.State) error {
+		st.Settings.ProxyScope = model.ScopeApps
+		st.Settings.ProxyApps = []string{"chrome.exe", " C:\\Apps\\Telegram.exe ", "chrome.exe", ""}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := reopened.Snapshot().Settings
+	if got.ProxyScope != model.ScopeApps {
+		t.Fatalf("scope lost: %+v", got)
+	}
+	if len(got.ProxyApps) != 2 || got.ProxyApps[0] != "chrome.exe" || got.ProxyApps[1] != "Telegram.exe" {
+		t.Fatalf("app list was not normalised: %+v", got.ProxyApps)
+	}
+	if !got.PerApp() {
+		t.Fatal("per-app helper disagrees with the stored state")
+	}
+}
+
+// An empty app list cannot route anything, so the app must fall back to the
+// whole system instead of silently proxying nothing.
+func TestEmptyAppListFallsBackToWholeSystem(t *testing.T) {
+	dir := t.TempDir()
+	s, _ := Open(dir)
+	if err := s.Update(func(st *model.State) error {
+		st.Settings.ProxyScope = model.ScopeApps
+		st.Settings.ProxyApps = []string{"  "}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Snapshot().Settings; got.ProxyScope != model.ScopeAll || got.PerApp() {
+		t.Fatalf("scope did not fall back: %+v", got)
+	}
+}
+
 func TestSessionsSurviveReload(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)

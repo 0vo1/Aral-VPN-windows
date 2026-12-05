@@ -23,6 +23,10 @@ type Input struct {
 	Secret         string
 	LogLevel       string
 	Device         string
+	// Processes restricts the tunnel to these executables. When it is set the
+	// configuration switches to rule mode with process rules and sends every
+	// other program straight out.
+	Processes []string
 }
 
 // Build renders the YAML configuration for a single selected node.
@@ -44,17 +48,27 @@ func Build(in Input) ([]byte, error) {
 		in.Device = "AralVPN"
 	}
 	name, _ := proxy["name"].(string)
+	processes := model.CleanProcessNames(in.Processes)
+
+	// Process rules only work in rule mode; anything else would proxy the
+	// whole machine and defeat the point of picking programs.
+	mode := modeOf(in.RoutingMode)
+	findProcess := "off"
+	if len(processes) > 0 {
+		mode = "rule"
+		findProcess = "strict"
+	}
 
 	cfg := map[string]any{
 		"mixed-port":          in.Port,
 		"allow-lan":           false,
 		"bind-address":        "127.0.0.1",
-		"mode":                modeOf(in.RoutingMode),
+		"mode":                mode,
 		"log-level":           in.LogLevel,
 		"ipv6":                false,
 		"unified-delay":       true,
 		"tcp-concurrent":      true,
-		"find-process-mode":   "off",
+		"find-process-mode":   findProcess,
 		"external-controller": fmt.Sprintf("127.0.0.1:%d", in.ControllerPort),
 		"secret":              in.Secret,
 		"profile": map[string]any{
@@ -78,7 +92,7 @@ func Build(in Input) ([]byte, error) {
 				"proxies": []any{name},
 			},
 		},
-		"rules": rules(),
+		"rules": rules(processes),
 	}
 	if in.ProxyMode == model.ModeTUN {
 		cfg["tun"] = map[string]any{
@@ -107,8 +121,16 @@ func modeOf(routing string) string {
 
 // rules keeps LAN traffic and the local proxy port off the tunnel and sends
 // everything else through the selected node. No GeoIP database is needed.
-func rules() []any {
-	return []any{
+//
+// With a process list the order changes: the listed programs go to the tunnel
+// first, and the final match sends every other program directly to the
+// internet instead of through the node.
+func rules(processes []string) []any {
+	out := make([]any, 0, len(processes)+10)
+	for _, name := range processes {
+		out = append(out, "PROCESS-NAME,"+name+",ARAL")
+	}
+	out = append(out,
 		"DOMAIN-SUFFIX,local,DIRECT",
 		"IP-CIDR,127.0.0.0/8,DIRECT,no-resolve",
 		"IP-CIDR,10.0.0.0/8,DIRECT,no-resolve",
@@ -117,8 +139,11 @@ func rules() []any {
 		"IP-CIDR,169.254.0.0/16,DIRECT,no-resolve",
 		"IP-CIDR6,fc00::/7,DIRECT,no-resolve",
 		"DST-PORT,2080,DIRECT",
-		"MATCH,ARAL",
+	)
+	if len(processes) > 0 {
+		return append(out, "MATCH,DIRECT")
 	}
+	return append(out, "MATCH,ARAL")
 }
 
 // ProxyMap converts a node into a mihomo proxy mapping.

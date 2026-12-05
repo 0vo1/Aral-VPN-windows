@@ -55,6 +55,8 @@ func defaultState() model.State {
 			AutoConnect:        false,
 			Theme:              "dark",
 			CloseToTray:        true,
+			ProxyScope:         model.ScopeAll,
+			ProxyApps:          []string{},
 			NotifyConnect:      true,
 			NotifyDisconnect:   false,
 			NotifyError:        true,
@@ -78,9 +80,16 @@ func migrate(st *model.State) {
 		st.Settings.NotifyError = true
 		st.Settings.NotifySubscription = true
 		st.Settings.NotifyUpdate = true
-		st.SchemaVersion = model.SchemaVersion
 	}
-	if st.SchemaVersion == 0 {
+	if st.SchemaVersion < 3 {
+		// Per-app proxying arrived in this version; existing installs keep
+		// routing the whole machine, exactly as before the update.
+		st.Settings.ProxyScope = model.ScopeAll
+		if st.Settings.ProxyApps == nil {
+			st.Settings.ProxyApps = []string{}
+		}
+	}
+	if st.SchemaVersion < model.SchemaVersion {
 		st.SchemaVersion = model.SchemaVersion
 	}
 }
@@ -105,6 +114,17 @@ func normalize(st *model.State) {
 	}
 	if st.Settings.Theme != "light" {
 		st.Settings.Theme = "dark"
+	}
+	if st.Settings.ProxyScope != model.ScopeApps {
+		st.Settings.ProxyScope = model.ScopeAll
+	}
+	st.Settings.ProxyApps = model.CleanProcessNames(st.Settings.ProxyApps)
+	if st.Settings.ProxyApps == nil {
+		st.Settings.ProxyApps = []string{}
+	}
+	if len(st.Settings.ProxyApps) == 0 {
+		// Nothing to route per program, so the whole machine is proxied.
+		st.Settings.ProxyScope = model.ScopeAll
 	}
 	if st.Subscriptions == nil {
 		st.Subscriptions = []model.Subscription{}
@@ -203,6 +223,9 @@ func clone(st model.State) model.State {
 	}
 	if out.Health == nil {
 		out.Health = map[string]model.NodeHealth{}
+	}
+	if out.Settings.ProxyApps == nil {
+		out.Settings.ProxyApps = []string{}
 	}
 	if out.Sessions == nil {
 		out.Sessions = []model.Session{}

@@ -24,7 +24,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const appVersion = "1.2.0"
+const appVersion = "1.3.0"
 
 // The built-in free subscription that ships with the app.
 const (
@@ -175,6 +175,8 @@ func (a *App) refreshStatus() model.Status {
 		Mode:      st.Settings.ProxyMode,
 		CoreReady: coreReady,
 		CorePath:  corePath,
+		Scope:     st.Settings.ProxyScope,
+		AppCount:  len(st.Settings.ProxyApps),
 	}
 
 	a.mu.Lock()
@@ -222,7 +224,9 @@ func (a *App) refreshStatus() model.Status {
 	if status.Error == "" {
 		status.Error = lastErr
 	}
-	status.KillSwitch = st.Settings.KillSwitch
+	// The kill switch never arms in per-app mode, so the interface must not
+	// claim it is protecting anything there.
+	status.KillSwitch = st.Settings.KillSwitch && !st.Settings.PerApp()
 	status.IsAdmin = platform.IsAdmin()
 	a.mu.Lock()
 	status.KillSwitchArmed = a.killArmed
@@ -246,7 +250,7 @@ func (a *App) Connect(nodeID string) error {
 	if err != nil {
 		return err
 	}
-	if st.Settings.ProxyMode == model.ModeTUN && !platform.IsAdmin() {
+	if st.Settings.UsesTun() && !platform.IsAdmin() {
 		return errors.New("TUN mode needs administrator privileges — run Aral VPN as administrator or switch to system proxy")
 	}
 	cfg, err := a.buildConfig(st.Settings, *node)
@@ -259,7 +263,7 @@ func (a *App) Connect(nodeID string) error {
 		a.emitStatus()
 		return err
 	}
-	if st.Settings.ProxyMode == model.ModeSystem {
+	if !st.Settings.UsesTun() {
 		if err := platform.SetSystemProxy(fmt.Sprintf("127.0.0.1:%d", st.Settings.MixedPort), a.dir); err != nil {
 			a.engine.Stop()
 			a.setLastErr("system proxy: " + err.Error())
@@ -633,7 +637,23 @@ func (a *App) SaveSettings(in model.Settings) error {
 	default:
 		return errors.New("invalid routing mode")
 	}
-	if in.ProxyMode == model.ModeTUN && !platform.IsAdmin() {
+	switch in.ProxyScope {
+	case model.ScopeApps:
+		in.ProxyApps = model.CleanProcessNames(in.ProxyApps)
+		if len(in.ProxyApps) == 0 {
+			return errors.New("per-app mode needs at least one selected app")
+		}
+		// Only the full tunnel can tell programs apart, so this scope always
+		// runs it and never touches the system proxy.
+		in.ProxyMode = model.ModeTUN
+		in.RoutingMode = model.RoutingRule
+	default:
+		in.ProxyScope = model.ScopeAll
+	}
+	if in.UsesTun() && !platform.IsAdmin() {
+		if in.ProxyScope == model.ScopeApps {
+			return errors.New("per-app proxying needs administrator privileges — run Aral VPN as administrator")
+		}
 		return errors.New("TUN mode needs administrator privileges")
 	}
 	if in.Language != "en" {
@@ -675,7 +695,7 @@ func (a *App) SaveSettings(in model.Settings) error {
 		a.setLastErr(err.Error())
 		return err
 	}
-	if in.ProxyMode == model.ModeSystem {
+	if !in.UsesTun() {
 		if err := platform.SetSystemProxy(fmt.Sprintf("127.0.0.1:%d", in.MixedPort), a.dir); err != nil {
 			return err
 		}
@@ -715,6 +735,10 @@ func (a *App) OpenDataDir() error {
 func (a *App) AppVersion() string { return appVersion }
 
 func (a *App) buildConfig(settings model.Settings, node model.Node) ([]byte, error) {
+	var processes []string
+	if settings.PerApp() {
+		processes = settings.ProxyApps
+	}
 	return mihomoconf.Build(mihomoconf.Input{
 		Node:           node,
 		ProxyMode:      settings.ProxyMode,
@@ -724,6 +748,7 @@ func (a *App) buildConfig(settings model.Settings, node model.Node) ([]byte, err
 		Secret:         a.engine.Secret(),
 		LogLevel:       "info",
 		Device:         "AralVPN",
+		Processes:      processes,
 	})
 }
 

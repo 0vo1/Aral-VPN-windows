@@ -4,6 +4,7 @@ package model
 import (
 	"crypto/sha1"
 	"encoding/hex"
+	"strings"
 	"time"
 )
 
@@ -11,6 +12,12 @@ import (
 const (
 	ModeSystem = "system" // set the Windows system proxy
 	ModeTUN    = "tun"    // whole-machine tunnel (needs administrator)
+)
+
+// Proxy scopes decide which traffic goes through the tunnel.
+const (
+	ScopeAll  = "all"  // everything on the machine
+	ScopeApps = "apps" // only the programs the user picked
 )
 
 // Routing modes, mapped 1:1 to mihomo's `mode`.
@@ -22,7 +29,7 @@ const (
 
 // SchemaVersion is bumped whenever the persisted state gains fields whose
 // defaults cannot be expressed by Go's zero value.
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 // Node is a single proxy server, either parsed from a share link or taken
 // from a Clash/mihomo subscription. Raw keeps the original proxy mapping for
@@ -77,12 +84,64 @@ type Settings struct {
 	KillSwitch bool `json:"killSwitch"`
 	AutoSelect bool `json:"autoSelect"`
 
+	// Per-app proxying. Only the executables listed in ProxyApps use the
+	// tunnel; everything else stays on the normal connection.
+	ProxyScope string   `json:"proxyScope"` // all | apps
+	ProxyApps  []string `json:"proxyApps"`  // executable names, e.g. chrome.exe
+
 	// Windows notifications, one switch per event family.
 	NotifyConnect      bool `json:"notifyConnect"`
 	NotifyDisconnect   bool `json:"notifyDisconnect"`
 	NotifyError        bool `json:"notifyError"`
 	NotifySubscription bool `json:"notifySubscription"`
 	NotifyUpdate       bool `json:"notifyUpdate"`
+}
+
+// PerApp reports whether the tunnel should only carry the selected programs.
+func (s Settings) PerApp() bool {
+	return s.ProxyScope == ScopeApps && len(s.ProxyApps) > 0
+}
+
+// UsesTun reports whether the connection needs the TUN adapter, which is the
+// only transport that can tell programs apart.
+func (s Settings) UsesTun() bool {
+	return s.ProxyMode == ModeTUN || s.PerApp()
+}
+
+// CleanProcessNames normalises a list of executables: it drops blanks and
+// duplicates, keeps only the file name, and refuses entries that would break
+// the generated rule list.
+func CleanProcessNames(list []string) []string {
+	out := make([]string, 0, len(list))
+	seen := make(map[string]bool, len(list))
+	for _, raw := range list {
+		name := strings.TrimSpace(raw)
+		if i := strings.LastIndexAny(name, `\/`); i >= 0 {
+			name = name[i+1:]
+		}
+		if name == "" || len(name) > 96 {
+			continue
+		}
+		if strings.ContainsAny(name, ",\r\n\t|") {
+			continue
+		}
+		key := strings.ToLower(name)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, name)
+		if len(out) >= 64 {
+			break
+		}
+	}
+	return out
+}
+
+// AppInfo is a program the user can route through the tunnel.
+type AppInfo struct {
+	Name string `json:"name"`
+	Path string `json:"path,omitempty"`
 }
 
 // Session is one completed connection, kept for the analytics view.
@@ -148,6 +207,9 @@ type Status struct {
 	KillSwitchArmed  bool `json:"killSwitchArmed"`
 	KillSwitchFailed bool `json:"killSwitchFailed"`
 	IsAdmin          bool `json:"isAdmin"`
+
+	Scope    string `json:"scope"`    // all | apps
+	AppCount int    `json:"appCount"` // programs routed in apps scope
 }
 
 // Check is one network diagnostics probe.

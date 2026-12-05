@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Page } from '../components/BottomNav'
-import { AlertIcon, BoltIcon, ChevronIcon, DownloadIcon, LockIcon, PowerIcon, UploadIcon } from '../components/Icons'
+import { AlertIcon, BoltIcon, ChevronIcon, DownloadIcon, GlobeIcon, LockIcon, PowerIcon, UploadIcon } from '../components/Icons'
 import { TrafficChart } from '../components/TrafficChart'
 import type { Translate } from '../i18n'
 import { protocolLabels } from '../i18n'
@@ -67,6 +67,12 @@ export default function Home({
           <p className="mt-0.5 truncate text-[11px] text-sand/55">{t('appTagline')}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
+          {status.scope === 'apps' && (
+            <span className="chip gap-1" data-state={status.connected ? 'on' : 'off'} title={t('proxyScopeApps')}>
+              <GlobeIcon size={11} />
+              <span className="tabular-nums">{status.appCount}</span>
+            </span>
+          )}
           {status.killSwitch && (
             <span className="chip gap-1" data-state={status.killSwitchArmed ? 'on' : 'off'} title={t('killSwitch')}>
               <LockIcon size={11} />

@@ -1,6 +1,7 @@
 import {
   emptyStatus,
   type Analytics,
+  type AppInfo,
   type Node,
   type Session,
   type Settings,
@@ -118,6 +119,8 @@ const demoState: State = {
     minimizeToTray: false,
     killSwitch: false,
     autoSelect: false,
+    proxyScope: 'all',
+    proxyApps: [],
     notifyConnect: true,
     notifyDisconnect: false,
     notifyError: true,
@@ -186,6 +189,15 @@ function demoAnalytics(): Analytics {
   }
 }
 
+function demoApps(): AppInfo[] {
+  return [
+    { name: 'chrome.exe', path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' },
+    { name: 'Code.exe', path: 'C:\\Users\\you\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe' },
+    { name: 'Discord.exe', path: 'C:\\Users\\you\\AppData\\Local\\Discord\\app-1.0\\Discord.exe' },
+    { name: 'Telegram.exe', path: 'C:\\Users\\you\\AppData\\Roaming\\Telegram Desktop\\Telegram.exe' },
+  ]
+}
+
 async function mock<T>(method: string, args: unknown[]): Promise<T> {
   switch (method) {
     case 'GetState':
@@ -193,7 +205,7 @@ async function mock<T>(method: string, args: unknown[]): Promise<T> {
     case 'GetStatus':
       return { ...demoStatus, killSwitch: demoState.settings.killSwitch, killSwitchArmed: demoStatus.connected && demoState.settings.killSwitch } as T
     case 'AppVersion':
-      return '1.2.0' as T
+      return '1.3.0' as T
     case 'Connect': {
       const all = [...demoState.manualNodes, ...demoState.subscriptions.flatMap((s) => s.nodes)]
       const node = all.find((n) => n.id === args[0])
@@ -262,6 +274,10 @@ async function mock<T>(method: string, args: unknown[]): Promise<T> {
       return ['demo mode: no core running'] as T
     case 'OpenDataDir':
       return undefined as T
+    case 'RunningApps':
+      return demoApps() as T
+    case 'PickApps':
+      return [demoApps()[0]] as T
     case 'GetAnalytics':
       return demoAnalytics() as T
     case 'ClearHistory':
@@ -283,7 +299,7 @@ async function mock<T>(method: string, args: unknown[]): Promise<T> {
     case 'SaveDiagnostics':
       return 'C:\\Users\\you\\AppData\\Roaming\\Aral VPN\\diagnostics-demo.txt' as T
     case 'CheckForUpdates':
-      return { current: '1.2.0', latest: '1.2.0', available: false } as UpdateInfo as T
+      return { current: '1.3.0', latest: '1.3.0', available: false } as UpdateInfo as T
     case 'RestartElevated':
       return undefined as T
     default:
